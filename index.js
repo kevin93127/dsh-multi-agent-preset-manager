@@ -11,6 +11,7 @@
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { DEFAULT_TEMPLATES, PLAN_SECTION, ROLE_COMMON } from './default-templates.js'
+import { TASK_TREE_GUIDE } from './task-tree-schema.mjs'
 
 // Profile-installed bundles can resolve DSH peers beside their generation,
 // but this manager is deliberately loaded from its canonical source path so
@@ -28,6 +29,7 @@ export const name = 'multi-agent-preset-manager'
 export const inject = ['agentPresets']
 
 const ROLE_GUARD_URL = new URL('./role-guard.mjs', import.meta.url).href
+const TASK_TREE_TOOL_URL = new URL('./task-tree-tool.mjs', import.meta.url).href
 const CAPABILITIES = ['fsWrite', 'strReplaceEditor', 'bash', 'jobs']
 const RESERVED_IDS = new Set(['standard', 'chat', 'ptc', 'minimal', 'cordis'])
 
@@ -164,7 +166,7 @@ function buildLeadPlugins(preset, context) {
     plainRow('tool-workflow', '@deepseek-ai/dsh-tool-workflow', { config: { enableRunInBackground: true } }),
   ]
   return [
-    personaRow(preset.persona),
+    personaRow(`${preset.persona}\n\n${TASK_TREE_GUIDE}`),
     plainRow('agent-instructions', '@deepseek-ai/dsh-agent-instructions', { config: { maxBytes: 65536 } }),
     plainRow('time-context', '@deepseek-ai/dsh-time-context'),
     plainRow('tool-bash', '@deepseek-ai/dsh-tool-bash', { config: { enableRunInBackground: true } }),
@@ -185,6 +187,7 @@ function buildLeadPlugins(preset, context) {
     group('delegation', { workflowEngine: true }, delegation),
     plainRow('tool-ask-user', '@deepseek-ai/dsh-tool-ask-user'),
     plainRow('tool-todo', '@deepseek-ai/dsh-tool-todo', { config: { allowParallelInProgress: true } }),
+    plainRow('tool-task-tree', TASK_TREE_TOOL_URL),
     plainRow('tool-web', '@deepseek-ai/dsh-tool-web', { config: { fetch: true, searchTimeoutMs: 60000 } }),
     plainRow('tool-cordis', '@deepseek-ai/dsh-tool-cordis'),
     plainRow('present', '@deepseek-ai/dsh-tool-present'),

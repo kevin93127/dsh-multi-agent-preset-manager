@@ -17,7 +17,7 @@ const client = loaded.factory(name => {
   assert.equal(name, 'react')
   return { createElement() {}, useState() {}, useEffect() {}, useRef() {} }
 })
-const { buildTeamOverview, buildTodoOverview, leadPresetIdsFromSnapshot } = client.__taskProgressTest
+const { buildTeamOverview, buildTaskTreeView, leadPresetIdsFromSnapshot } = client.__taskProgressTest
 
 test('task progress is visible only for configured lead preset ids', () => {
   const leads = leadPresetIdsFromSnapshot({ status: 'ready', value: { templates: DEFAULT_TEMPLATES } })
@@ -59,15 +59,58 @@ test('empty and disabled shared task boards are distinguishable', () => {
   assert.equal(failed.failure, 'bad task record')
 })
 
-test('lead todo list is summarized separately and ordered by remaining work', () => {
-  const view = buildTodoOverview([
-    { content: 'Write release notes', status: 'pending' },
-    { content: 'Inspect call sites', status: 'completed' },
-    { content: 'Implement panel', status: 'in_progress' },
-    { content: 'Run smoke test', status: 'pending' },
-  ])
-  assert.deepEqual([view.total, view.completed, view.inProgress, view.pending, view.blocked, view.percent], [4, 1, 1, 2, 0, 25])
-  assert.deepEqual(view.rows.map(row => row.subject), ['Implement panel', 'Write release notes', 'Run smoke test', 'Inspect call sites'])
-  assert.equal(view.rows[0].owner, null)
-  assert.deepEqual([buildTodoOverview(null).total, buildTodoOverview(undefined).rows.length], [0, 0])
+test('requirement tree nests groups and aggregates only their bound leaf tasks', () => {
+  const team = {
+    enabled: true,
+    tasks: [
+      { id: 'a', subject: 'Collect requirements', status: 'completed', ready: true, blockedBy: [], ownerName: 'lead' },
+      { id: 'b', subject: 'Write tests', status: 'in_progress', ready: true, blockedBy: [], ownerName: 'reviewer/checker' },
+      { id: 'c', subject: 'Implement API', status: 'pending', ready: true, blockedBy: [], ownerId: 'worker-a' },
+      { id: 'd', subject: 'Acceptance', status: 'pending', ready: false, blockedBy: ['b'], ownerName: 'verifier' },
+    ],
+  }
+  const tree = {
+    version: 1,
+    nodes: [
+      { id: 'R1', parentId: null, title: '登录体验', taskId: null },
+      { id: 'G1', parentId: 'R1', title: '前端实现', taskId: null },
+      { id: 'L1', parentId: 'G1', title: '', taskId: 'a' },
+      { id: 'L2', parentId: 'G1', title: '', taskId: 'b' },
+      { id: 'L3', parentId: 'R1', title: '', taskId: 'c' },
+      { id: 'R2', parentId: null, title: '验收', taskId: null },
+      { id: 'L4', parentId: 'R2', title: '', taskId: 'd' },
+    ],
+  }
+  const view = buildTaskTreeView(tree, buildTeamOverview(team).rows)
+  assert.ok(view)
+  assert.equal(view.ungrouped.length, 0)
+  assert.equal(view.missing.length, 0)
+  assert.equal(view.roots.length, 2)
+  assert.equal(view.roots[0].title, '登录体验')
+  assert.deepEqual([view.roots[0].summary.total, view.roots[0].summary.completed, view.roots[0].summary.percent], [3, 1, 33])
+  assert.deepEqual([view.roots[1].summary.total, view.roots[1].summary.blocked], [1, 1])
+  const frontend = view.roots[0].children[0]
+  assert.equal(frontend.kind, 'group')
+  assert.deepEqual([frontend.summary.completed, frontend.summary.inProgress], [1, 1])
+  assert.deepEqual([...frontend.children].map(leaf => leaf.row.subject), ['Collect requirements', 'Write tests'])
+})
+
+test('flat fallback lists ungrouped tasks and unresolved leaf references without crashing', () => {
+  const rows = buildTeamOverview({ enabled: true, tasks: [
+    { id: 'a', subject: 'A', status: 'completed', ready: true, blockedBy: [] },
+    { id: 'b', subject: 'B', status: 'pending', ready: true, blockedBy: [] },
+    { id: 'c', subject: 'C', status: 'pending', ready: true, blockedBy: [] },
+  ] }).rows
+  assert.equal(buildTaskTreeView(undefined, rows), null)
+  assert.equal(buildTaskTreeView({ version: 1, nodes: [] }, rows), null)
+  const view = buildTaskTreeView({ version: 1, nodes: [
+    { id: 'R1', parentId: null, title: '需求', taskId: null },
+    { id: 'L1', parentId: 'R1', title: '任务 A', taskId: 'a' },
+    { id: 'L2', parentId: 'R1', title: '已删除任务', taskId: 'gone' },
+  ] }, rows)
+  assert.ok(view)
+  assert.deepEqual([...view.missing], ['gone'])
+  assert.equal(view.roots[0].children[1].row, null)
+  assert.equal(view.roots[0].children[1].fallbackTitle, '已删除任务')
+  assert.deepEqual([...view.ungrouped].map(row => row.key), ['b', 'c'])
 })

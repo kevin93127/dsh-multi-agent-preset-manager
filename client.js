@@ -116,6 +116,7 @@ window.__ModuleLoader__.load({
       .dsp-taskDot[data-status='in_progress'] { background:var(--dsw-alias-state-business-primary, #356fd4); }
       .dsp-taskDot[data-status='blocked'] { background:var(--dsw-alias-state-warning-primary, #d79a21); }
       .dsp-taskDot[data-status='pending'] { background:transparent; box-shadow:inset 0 0 0 1px var(--dsw-alias-label-tertiary, #999); }
+      .dsp-taskDot[data-status='missing'] { background:var(--dsw-alias-state-error-primary, #d65a5a); }
       .dsp-taskBody { display:flex; flex-direction:column; gap:1px; min-width:0; flex:1; }
       .dsp-taskSubject { color:var(--dsw-alias-label-primary); overflow-wrap:anywhere; }
       .dsp-taskItem[data-status='completed'] .dsp-taskSubject { color:var(--dsw-alias-label-tertiary); }
@@ -123,8 +124,20 @@ window.__ModuleLoader__.load({
       .dsp-taskStatus[data-status='completed'] { color:var(--dsw-alias-state-success-primary, #2f9d72); }
       .dsp-taskStatus[data-status='in_progress'] { color:var(--dsw-alias-state-business-primary, #356fd4); }
       .dsp-taskStatus[data-status='blocked'] { color:var(--dsw-alias-state-warning-primary, #d79a21); }
+      .dsp-taskStatus[data-status='missing'] { color:var(--dsw-alias-state-error-primary, #d65a5a); }
       .dsp-taskEmptyHint { color:var(--dsw-alias-label-tertiary); font-size:11px; line-height:17px; overflow-wrap:anywhere; }
       .dsp-taskAlert { padding:5px 7px; border-radius:6px; color:var(--dsw-alias-state-error-primary, #d65a5a); background:var(--dsw-alias-interactive-bg-hover, rgba(127,127,127,.12)); font-size:11px; line-height:17px; overflow-wrap:anywhere; }
+      .dsp-taskOverview { display:flex; flex-direction:column; gap:6px; min-width:0; }
+      .dsp-taskTree { display:flex; flex-direction:column; gap:8px; min-width:0; }
+      .dsp-taskTreeNode { display:flex; flex-direction:column; gap:6px; min-width:0; }
+      .dsp-taskBranch { appearance:none; display:flex; align-items:flex-start; gap:4px; width:100%; margin:0; padding:2px 0; border:0; border-radius:4px; background:transparent; color:var(--dsw-alias-label-primary); font:inherit; font-size:12px; font-weight:600; line-height:18px; text-align:left; cursor:pointer; }
+      .dsp-taskBranch:hover { color:var(--dsw-alias-state-business-primary, #356fd4); }
+      .dsp-taskBranch:focus-visible { outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary,#4b8df8)); outline-offset:1px; }
+      .dsp-taskChevron { flex:none; width:12px; color:var(--dsw-alias-label-tertiary); font-size:11px; line-height:18px; text-align:center; }
+      .dsp-taskBranchTitle { flex:1; min-width:0; overflow-wrap:anywhere; }
+      .dsp-taskBranchCount { flex:none; color:var(--dsw-alias-label-tertiary); font-size:11px; font-weight:400; font-variant-numeric:tabular-nums; white-space:nowrap; }
+      .dsp-taskChildren { display:flex; flex-direction:column; gap:6px; min-width:0; margin-left:4px; padding-left:10px; border-left:0.5px solid var(--dsw-alias-settings-card-stroke, rgba(127,127,127,.3)); }
+      .dsp-taskTree + .dsp-taskGroup, .dsp-taskAlert + .dsp-taskGroup { border-top:0.5px solid var(--dsw-alias-settings-card-stroke, rgba(127,127,127,.3)); padding-top:11px; }
     `
 
     function clone(value) { return JSON.parse(JSON.stringify(value)) }
@@ -253,35 +266,73 @@ window.__ModuleLoader__.load({
       }
     }
 
-    function buildTodoOverview(todos) {
-      const items = Array.isArray(todos) ? todos.filter(item => item && typeof item.content === 'string') : []
-      const rows = items.map((item, index) => ({
-        key: 'todo-' + index,
-        subject: String(item.content || '(未命名待办)'),
-        status: item.status === 'completed' ? 'completed' : item.status === 'in_progress' ? 'in_progress' : 'pending',
-        owner: null,
-        blockedBy: [],
-        index,
-      }))
-      rows.sort((left, right) => taskStatusRank(left.status) - taskStatusRank(right.status) || left.index - right.index)
-      return { ...taskSummary(rows), rows }
-    }
-
     function leadPresetIdsFromSnapshot(snap) {
       const templates = snap && snap.status === 'ready' && snap.value && Array.isArray(snap.value.templates) ? snap.value.templates : []
       return new Set(templates.flatMap(template => (template.presets || []).filter(preset => preset && preset.kind === 'lead').map(preset => preset.id)))
     }
 
+    function buildTaskTreeView(tree, teamRows) {
+      if (!tree || !Array.isArray(tree.nodes) || tree.nodes.length === 0) return null
+      const rowsById = new Map(teamRows.map(row => [row.key, row]))
+      const nodes = tree.nodes.filter(node => node && typeof node.id === 'string')
+      const children = new Map(nodes.map(node => [node.id, []]))
+      const roots = []
+      for (const node of nodes) {
+        if (typeof node.parentId === 'string' && children.has(node.parentId)) children.get(node.parentId).push(node)
+        else if (node.parentId === null || node.parentId === undefined) roots.push(node)
+      }
+      const used = new Set()
+      const missing = []
+      const visited = new Set()
+      function build(node) {
+        if (visited.has(node.id)) return null
+        visited.add(node.id)
+        if (typeof node.taskId === 'string' && node.taskId.length > 0) {
+          const row = rowsById.get(node.taskId)
+          if (row) used.add(row.key)
+          else missing.push(node.taskId)
+          return { kind: 'task', id: node.id, taskId: node.taskId, fallbackTitle: node.title || '', row: row || null }
+        }
+        const kids = (children.get(node.id) || []).map(build).filter(Boolean)
+        const leafRows = kids.flatMap(child => child.kind === 'task' ? (child.row ? [child.row] : []) : child.leafRows)
+        return {
+          kind: 'group', id: node.id, title: node.title || node.id,
+          children: kids, leafRows, summary: taskSummary(leafRows),
+        }
+      }
+      const builtRoots = roots.map(build).filter(Boolean)
+      if (builtRoots.length === 0) return null
+      return { roots: builtRoots, ungrouped: teamRows.filter(row => !used.has(row.key)), missing: [...new Set(missing)] }
+    }
+
     const TASK_STATUS_LABELS = { pending: '待处理', in_progress: '进行中', completed: '已完成', blocked: '阻塞' }
 
-    function TaskGroup({ kind, title, overview, emptyText, showBlocked }) {
-      return h('div', { className: 'dsp-taskGroup', 'data-task-group': kind },
+    function TaskLeaf({ task, fallbackTitle, taskId }) {
+      if (!task) {
+        return h('div', { className: 'dsp-taskItem', 'data-task-status': 'missing' },
+          h('span', { className: 'dsp-taskDot', 'data-status': 'missing', 'aria-hidden': 'true' }),
+          h('div', { className: 'dsp-taskBody' },
+            h('span', { className: 'dsp-taskSubject' }, fallbackTitle || taskId || '未关联任务'),
+            h('span', { className: 'dsp-taskMeta' }, h('span', { className: 'dsp-taskStatus', 'data-status': 'missing' }, '未找到共享任务 ' + (taskId || '')))))
+      }
+      return h('div', { className: 'dsp-taskItem', 'data-task-status': task.status, 'data-task-id': task.key },
+        h('span', { className: 'dsp-taskDot', 'data-status': task.status, 'aria-hidden': 'true' }),
+        h('div', { className: 'dsp-taskBody' },
+          h('span', { className: 'dsp-taskSubject' }, task.subject),
+          h('span', { className: 'dsp-taskMeta' },
+            h('span', { className: 'dsp-taskStatus', 'data-status': task.status }, TASK_STATUS_LABELS[task.status]),
+            task.owner ? h('span', {}, '负责人：' + task.owner) : null,
+            task.blockedBy.length > 0 ? h('span', {}, '等待：' + task.blockedBy.join('、')) : null)))
+    }
+
+    function TaskProgress({ title, overview, showBlocked, ariaLabel }) {
+      return h(React.Fragment, null,
         h('div', { className: 'dsp-taskGroupHead' },
           h('h3', { className: 'dsp-taskGroupTitle' }, title),
           h('span', { className: 'dsp-taskCount' }, overview.total === 0 ? '暂无任务' : overview.completed + '/' + overview.total + ' · ' + overview.percent + '%')),
         h('div', {
           className: 'dsp-taskTrack', role: 'progressbar',
-          'aria-label': title + '完成进度', 'aria-valuemin': 0, 'aria-valuemax': Math.max(1, overview.total),
+          'aria-label': ariaLabel || title + '完成进度', 'aria-valuemin': 0, 'aria-valuemax': Math.max(1, overview.total),
           'aria-valuenow': overview.total === 0 ? 0 : overview.completed,
           'aria-valuetext': overview.total === 0 ? '暂无任务' : '已完成 ' + overview.completed + ' / ' + overview.total + '，' + overview.percent + '%',
         }, h('div', { className: 'dsp-taskFill', style: { width: overview.percent + '%' } })),
@@ -289,19 +340,45 @@ window.__ModuleLoader__.load({
           h('span', { className: 'dsp-taskStat', 'data-status': 'completed' }, '已完成 ' + overview.completed),
           h('span', { className: 'dsp-taskStat', 'data-status': 'in_progress' }, '进行中 ' + overview.inProgress),
           h('span', { className: 'dsp-taskStat', 'data-status': 'pending' }, '待处理 ' + overview.pending),
-          showBlocked ? h('span', { className: 'dsp-taskStat', 'data-status': 'blocked' }, '阻塞 ' + overview.blocked) : null),
+          showBlocked ? h('span', { className: 'dsp-taskStat', 'data-status': 'blocked' }, '阻塞 ' + overview.blocked) : null))
+    }
+
+    function TaskGroup({ kind, title, overview, emptyText, showBlocked }) {
+      return h('div', { className: 'dsp-taskGroup', 'data-task-group': kind },
+        h(TaskProgress, { title, overview, showBlocked }),
         overview.failure ? h('div', { className: 'dsp-taskAlert', role: 'status' }, '团队任务板异常：' + overview.failure) : null,
         overview.rows.length === 0
           ? h('div', { className: 'dsp-taskEmptyHint' }, emptyText)
-          : h('ul', { className: 'dsp-taskList' }, overview.rows.map(task =>
-            h('li', { key: task.key, className: 'dsp-taskItem', 'data-task-status': task.status },
-              h('span', { className: 'dsp-taskDot', 'data-status': task.status, 'aria-hidden': 'true' }),
-              h('div', { className: 'dsp-taskBody' },
-                h('span', { className: 'dsp-taskSubject' }, task.subject),
-                h('span', { className: 'dsp-taskMeta' },
-                  h('span', { className: 'dsp-taskStatus', 'data-status': task.status }, TASK_STATUS_LABELS[task.status]),
-                  task.owner ? h('span', {}, '负责人：' + task.owner) : null,
-                  task.blockedBy.length > 0 ? h('span', {}, '等待：' + task.blockedBy.join('、')) : null))))))
+          : h('ul', { className: 'dsp-taskList' }, overview.rows.map(task => h('li', { key: task.key }, h(TaskLeaf, { task })))))
+    }
+
+    function TaskTreeNode({ node, expanded, onToggle }) {
+      if (node.kind === 'task') return h(TaskLeaf, { task: node.row, fallbackTitle: node.fallbackTitle, taskId: node.taskId })
+      const open = expanded.has(node.id)
+      return h('div', { className: 'dsp-taskTreeNode', 'data-task-tree-node': node.id, 'data-node-kind': 'group' },
+        h('button', {
+          type: 'button', className: 'dsp-taskBranch', 'aria-expanded': open,
+          'aria-label': (open ? '收起' : '展开') + ' ' + node.title, title: open ? '收起子任务' : '展开子任务',
+          onClick: () => onToggle(node.id),
+        },
+          h('span', { className: 'dsp-taskChevron', 'aria-hidden': 'true' }, open ? '▾' : '▸'),
+          h('span', { className: 'dsp-taskBranchTitle' }, node.title),
+          h('span', { className: 'dsp-taskBranchCount' }, node.summary.completed + '/' + node.summary.total + ' · ' + node.summary.percent + '%')),
+        open ? h('div', { className: 'dsp-taskChildren', role: 'group', 'aria-label': node.title + '的子任务' },
+          node.children.map(child => h(TaskTreeNode, { key: child.id, node: child, expanded, onToggle }))) : null)
+    }
+
+    function TaskTree({ roots }) {
+      const [expanded, setExpanded] = useState(() => new Set())
+      function toggle(id) {
+        setExpanded(previous => {
+          const next = new Set(previous)
+          if (next.has(id)) next.delete(id); else next.add(id)
+          return next
+        })
+      }
+      return h('div', { className: 'dsp-taskTree', role: 'tree', 'aria-label': '需求拆解树' },
+        roots.map(root => h(TaskTreeNode, { key: root.id, node: root, expanded, onToggle: toggle })))
     }
 
     function Field(props) {
@@ -445,26 +522,43 @@ window.__ModuleLoader__.load({
           useEffect(() => form.subscribe(() => setSnap(form.getSnapshot())), [])
           const appliedPreset = useProjection('agentPreset')
           const team = useProjection('agentTeam')
-          const todos = useProjection('todos')
+          const taskTree = useProjection('multiAgentTaskTree')
           if (!leadPresetIdsFromSnapshot(snap).has(appliedPreset)) return null
           const teamOverview = buildTeamOverview(team)
-          const todoOverview = buildTodoOverview(todos)
-          return h('div', { className: 'dsp-task', 'data-multi-agent-task-progress': 'v1', 'data-task-preset': appliedPreset, 'data-task-session': sessionId },
-            h('style', null, TASK_CSS),
-            h(TaskGroup, {
-              kind: 'shared',
-              title: '共享任务',
-              overview: teamOverview,
+          const treeView = buildTaskTreeView(taskTree, teamOverview.rows)
+          if (!treeView) {
+            return h('div', { className: 'dsp-task', 'data-multi-agent-task-progress': 'v2', 'data-task-preset': appliedPreset, 'data-task-session': sessionId },
+              h('style', null, TASK_CSS),
+              h(TaskGroup, {
+                kind: 'shared',
+                title: '共享任务',
+                overview: teamOverview,
+                showBlocked: true,
+                emptyText: teamOverview.enabled ? '尚未记录需求拆解树；共享任务板暂无任务。' : '尚未开启智能体团队协作；开启并由主代理记录需求拆解树后显示层级任务。',
+              }))
+          }
+          const children = [
+            h('style', { key: 'style' }, TASK_CSS),
+            h('div', { key: 'overview', className: 'dsp-taskOverview', 'data-task-overview': '' },
+              h(TaskProgress, { title: '任务总进度', overview: teamOverview, showBlocked: true, ariaLabel: '全部任务完成进度' })),
+            teamOverview.failure ? h('div', { key: 'failure', className: 'dsp-taskAlert', role: 'status' }, '团队任务板异常：' + teamOverview.failure) : null,
+            h(TaskTree, { key: 'tree', roots: treeView.roots }),
+          ]
+          if (treeView.missing.length > 0) {
+            const shown = treeView.missing.slice(0, 5).join('、') + (treeView.missing.length > 5 ? ' 等' : '')
+            children.push(h('div', { key: 'missing', className: 'dsp-taskAlert', role: 'status' }, '拆解树中有 ' + treeView.missing.length + ' 个叶子未关联到共享任务：' + shown))
+          }
+          if (treeView.ungrouped.length > 0) {
+            children.push(h(TaskGroup, {
+              key: 'ungrouped',
+              kind: 'ungrouped',
+              title: '未归类任务',
+              overview: { ...taskSummary(treeView.ungrouped), rows: treeView.ungrouped },
               showBlocked: true,
-              emptyText: teamOverview.enabled ? '团队任务板暂无任务。' : '尚未开启智能体团队协作；开启并创建共享任务后显示在这里。',
-            }),
-            h(TaskGroup, {
-              kind: 'todos',
-              title: '主代理待办',
-              overview: todoOverview,
-              showBlocked: false,
-              emptyText: '主代理尚未写入待办。',
+              emptyText: '',
             }))
+          }
+          return h('div', { className: 'dsp-task', 'data-multi-agent-task-progress': 'v2', 'data-task-preset': appliedPreset, 'data-task-session': sessionId }, ...children)
         }
         function MultiAgentPresetPanel() {
           const [snap, setSnap] = useState(() => form.getSnapshot())
@@ -694,7 +788,7 @@ window.__ModuleLoader__.load({
         }, TaskProgressSection))
       },
     }
-    Object.defineProperty(api, '__taskProgressTest', { value: { buildTeamOverview, buildTodoOverview, leadPresetIdsFromSnapshot } })
+    Object.defineProperty(api, '__taskProgressTest', { value: { buildTeamOverview, buildTaskTreeView, leadPresetIdsFromSnapshot } })
     return api
   },
 })

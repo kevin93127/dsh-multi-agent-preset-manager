@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Multi-agent orchestration preset manager",
-    "description": "Build reusable multi-agent teams from editable lead and role presets. Ships four templates, isolates delegation and tool permissions per template, keeps role presets out of the new-session picker, and adds a live task-progress panel to the right conversation sidebar.",
+    "description": "Build reusable multi-agent teams from editable lead and role presets. Ships four templates, isolates delegation and tool permissions per template, and keeps role presets out of the new-session picker. Leads turn a requirement into a collapsible task tree whose leaves are the smallest independently deliverable and verifiable tasks bound to real shared tasks, with live progress in the conversation sidebar.",
     "detail": "docs/DETAIL.md"
   }
 }

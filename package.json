@@ -1,7 +1,7 @@
 {
   "name": "dsh-multi-agent-preset-manager",
-  "version": "2.2.1",
-  "description": "DeepSeek Harness 的多智能体编排预设管理插件：用模板组织主代理与子代理角色，可视化增删改和复制，按模板隔离委派与工具权限，并在对话右侧展示共享任务与主代理待办进度。内置软件开发、WEB UI设计、软件测试、需求分析四套模板。",
+  "version": "2.3.0",
+  "description": "DeepSeek Harness 的多智能体编排预设管理插件：用模板组织主代理与子代理角色，可视化增删改和复制，按模板隔离委派与工具权限。主代理把需求拆成可折叠的层级任务树，叶子是绑定真实共享任务的最小可交付/可验收单元，并在对话右侧实时展示进度。",
   "icon": "icon.svg",
   "license": "MIT",
   "author": "kevin93127",
@@ -19,6 +19,7 @@
     "agent-presets",
     "multi-agent",
     "orchestration",
+    "task-breakdown",
     "task-progress",
     "deepseek-harness"
   ],
@@ -31,6 +32,8 @@
     ".": "./index.js",
     "./client": "./client.js",
     "./role-guard": "./role-guard.mjs",
+    "./task-tree-tool": "./task-tree-tool.mjs",
+    "./task-tree-schema": "./task-tree-schema.mjs",
     "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg"
@@ -40,6 +43,8 @@
     "client.js",
     "default-templates.js",
     "role-guard.mjs",
+    "task-tree-tool.mjs",
+    "task-tree-schema.mjs",
     "agent.cordis.yml",
     "locale/*.json",
     "icon.svg",
