@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Multi-agent orchestration preset manager",
-    "description": "Organize lead and subagent presets into reusable templates and configure them from a dedicated DSH Settings tab. Lead presets appear in the new-session mode picker; role presets stay hidden for delegation. Conversations using a plugin lead preset also get a read-only task progress section in the right conversation panel.",
+    "description": "Build reusable multi-agent teams from editable lead and role presets. Ships four templates, isolates delegation and tool permissions per template, keeps role presets out of the new-session picker, and adds a live task-progress panel to the right conversation sidebar.",
     "detail": "docs/DETAIL.md"
   }
 }
