@@ -94,6 +94,39 @@ window.__ModuleLoader__.load({
       @media (max-width:560px) { .dsp-checks { grid-template-columns:1fr; } .dsp-modalBackdrop { padding:10px; } .dsp-modal { width:calc(100vw - 20px); max-height:calc(100vh - 20px); } }
     `
 
+    const TASK_CSS = `
+      .dsp-task { display:flex; flex-direction:column; gap:12px; min-width:0; color:var(--dsw-alias-label-primary); font-size:12px; line-height:18px; }
+      .dsp-task * { box-sizing:border-box; }
+      .dsp-taskGroup { display:flex; flex-direction:column; gap:6px; min-width:0; }
+      .dsp-taskGroup + .dsp-taskGroup { border-top:0.5px solid var(--dsw-alias-settings-card-stroke, rgba(127,127,127,.3)); padding-top:11px; }
+      .dsp-taskGroupHead { display:flex; align-items:baseline; justify-content:space-between; gap:8px; }
+      .dsp-taskGroupTitle { margin:0; font-size:13px; line-height:20px; font-weight:600; }
+      .dsp-taskCount { flex:none; color:var(--dsw-alias-label-tertiary); font-size:11px; font-variant-numeric:tabular-nums; white-space:nowrap; }
+      .dsp-taskTrack { width:100%; height:6px; overflow:hidden; border-radius:999px; background:var(--dsw-alias-interactive-bg-hover, rgba(127,127,127,.16)); }
+      .dsp-taskFill { height:100%; border-radius:inherit; background:var(--dsw-alias-state-business-primary, #356fd4); }
+      .dsp-taskStats { display:flex; flex-wrap:wrap; gap:2px 10px; color:var(--dsw-alias-label-tertiary); font-size:11px; line-height:17px; font-variant-numeric:tabular-nums; }
+      .dsp-taskStat { white-space:nowrap; }
+      .dsp-taskStat[data-status='completed'] { color:var(--dsw-alias-state-success-primary, #2f9d72); }
+      .dsp-taskStat[data-status='in_progress'] { color:var(--dsw-alias-state-business-primary, #356fd4); }
+      .dsp-taskStat[data-status='blocked'] { color:var(--dsw-alias-state-warning-primary, #d79a21); }
+      .dsp-taskList { list-style:none; padding:0; margin:0; display:flex; flex-direction:column; gap:6px; min-width:0; }
+      .dsp-taskItem { display:flex; align-items:flex-start; gap:7px; min-width:0; }
+      .dsp-taskDot { flex:none; width:8px; height:8px; margin-top:5px; border-radius:50%; background:var(--dsw-alias-label-tertiary, #999); }
+      .dsp-taskDot[data-status='completed'] { background:var(--dsw-alias-state-success-primary, #2f9d72); }
+      .dsp-taskDot[data-status='in_progress'] { background:var(--dsw-alias-state-business-primary, #356fd4); }
+      .dsp-taskDot[data-status='blocked'] { background:var(--dsw-alias-state-warning-primary, #d79a21); }
+      .dsp-taskDot[data-status='pending'] { background:transparent; box-shadow:inset 0 0 0 1px var(--dsw-alias-label-tertiary, #999); }
+      .dsp-taskBody { display:flex; flex-direction:column; gap:1px; min-width:0; flex:1; }
+      .dsp-taskSubject { color:var(--dsw-alias-label-primary); overflow-wrap:anywhere; }
+      .dsp-taskItem[data-status='completed'] .dsp-taskSubject { color:var(--dsw-alias-label-tertiary); }
+      .dsp-taskMeta { display:flex; flex-wrap:wrap; gap:0 6px; color:var(--dsw-alias-label-tertiary); font-size:11px; line-height:16px; overflow-wrap:anywhere; }
+      .dsp-taskStatus[data-status='completed'] { color:var(--dsw-alias-state-success-primary, #2f9d72); }
+      .dsp-taskStatus[data-status='in_progress'] { color:var(--dsw-alias-state-business-primary, #356fd4); }
+      .dsp-taskStatus[data-status='blocked'] { color:var(--dsw-alias-state-warning-primary, #d79a21); }
+      .dsp-taskEmptyHint { color:var(--dsw-alias-label-tertiary); font-size:11px; line-height:17px; overflow-wrap:anywhere; }
+      .dsp-taskAlert { padding:5px 7px; border-radius:6px; color:var(--dsw-alias-state-error-primary, #d65a5a); background:var(--dsw-alias-interactive-bg-hover, rgba(127,127,127,.12)); font-size:11px; line-height:17px; overflow-wrap:anywhere; }
+    `
+
     function clone(value) { return JSON.parse(JSON.stringify(value)) }
     function trimString(value) { return typeof value === 'string' ? value.trim() : '' }
     function validId(value) { return /^[a-z0-9][a-z0-9-]*$/.test(value) }
@@ -172,6 +205,103 @@ window.__ModuleLoader__.load({
         if (leads === 0) return '模板「' + template.name + '」至少需要保留一个主代理预设；不需要该模板时请删除整个模板。'
       }
       return null
+    }
+
+    function taskStatusRank(status) {
+      if (status === 'in_progress') return 0
+      if (status === 'pending') return 1
+      if (status === 'blocked') return 2
+      if (status === 'completed') return 3
+      return 4
+    }
+
+    function taskSummary(rows) {
+      const summary = { total: rows.length, completed: 0, inProgress: 0, pending: 0, blocked: 0 }
+      for (const row of rows) {
+        if (row.status === 'completed') summary.completed += 1
+        else if (row.status === 'in_progress') summary.inProgress += 1
+        else {
+          summary.pending += 1
+          if (row.status === 'blocked') summary.blocked += 1
+        }
+      }
+      summary.percent = summary.total === 0 ? 0 : Math.round(summary.completed / summary.total * 100)
+      return summary
+    }
+
+    function buildTeamOverview(team) {
+      const tasks = team && Array.isArray(team.tasks) ? team.tasks.filter(task => task && task.status !== 'deleted') : []
+      const byId = new Map(tasks.map(task => [task.id, task]))
+      const rows = tasks.map((task, index) => {
+        const deps = Array.isArray(task.blockedBy) ? task.blockedBy : []
+        const blocked = task.status === 'pending' && (task.ready === false || (task.ready === undefined && deps.length > 0))
+        return {
+          key: String(task.id),
+          subject: String(task.subject || '(未命名任务)'),
+          status: task.status === 'completed' ? 'completed' : task.status === 'in_progress' ? 'in_progress' : blocked ? 'blocked' : 'pending',
+          owner: task.ownerName || task.ownerId || '未分配',
+          blockedBy: deps.map(id => (byId.get(id) && byId.get(id).subject) || String(id)),
+          index,
+        }
+      })
+      rows.sort((left, right) => taskStatusRank(left.status) - taskStatusRank(right.status) || left.index - right.index)
+      return {
+        ...taskSummary(rows),
+        rows,
+        enabled: Boolean(team && team.enabled),
+        failure: team && typeof team.failure === 'string' ? team.failure : null,
+      }
+    }
+
+    function buildTodoOverview(todos) {
+      const items = Array.isArray(todos) ? todos.filter(item => item && typeof item.content === 'string') : []
+      const rows = items.map((item, index) => ({
+        key: 'todo-' + index,
+        subject: String(item.content || '(未命名待办)'),
+        status: item.status === 'completed' ? 'completed' : item.status === 'in_progress' ? 'in_progress' : 'pending',
+        owner: null,
+        blockedBy: [],
+        index,
+      }))
+      rows.sort((left, right) => taskStatusRank(left.status) - taskStatusRank(right.status) || left.index - right.index)
+      return { ...taskSummary(rows), rows }
+    }
+
+    function leadPresetIdsFromSnapshot(snap) {
+      const templates = snap && snap.status === 'ready' && snap.value && Array.isArray(snap.value.templates) ? snap.value.templates : []
+      return new Set(templates.flatMap(template => (template.presets || []).filter(preset => preset && preset.kind === 'lead').map(preset => preset.id)))
+    }
+
+    const TASK_STATUS_LABELS = { pending: '待处理', in_progress: '进行中', completed: '已完成', blocked: '阻塞' }
+
+    function TaskGroup({ kind, title, overview, emptyText, showBlocked }) {
+      return h('div', { className: 'dsp-taskGroup', 'data-task-group': kind },
+        h('div', { className: 'dsp-taskGroupHead' },
+          h('h3', { className: 'dsp-taskGroupTitle' }, title),
+          h('span', { className: 'dsp-taskCount' }, overview.total === 0 ? '暂无任务' : overview.completed + '/' + overview.total + ' · ' + overview.percent + '%')),
+        h('div', {
+          className: 'dsp-taskTrack', role: 'progressbar',
+          'aria-label': title + '完成进度', 'aria-valuemin': 0, 'aria-valuemax': Math.max(1, overview.total),
+          'aria-valuenow': overview.total === 0 ? 0 : overview.completed,
+          'aria-valuetext': overview.total === 0 ? '暂无任务' : '已完成 ' + overview.completed + ' / ' + overview.total + '，' + overview.percent + '%',
+        }, h('div', { className: 'dsp-taskFill', style: { width: overview.percent + '%' } })),
+        h('div', { className: 'dsp-taskStats' },
+          h('span', { className: 'dsp-taskStat', 'data-status': 'completed' }, '已完成 ' + overview.completed),
+          h('span', { className: 'dsp-taskStat', 'data-status': 'in_progress' }, '进行中 ' + overview.inProgress),
+          h('span', { className: 'dsp-taskStat', 'data-status': 'pending' }, '待处理 ' + overview.pending),
+          showBlocked ? h('span', { className: 'dsp-taskStat', 'data-status': 'blocked' }, '阻塞 ' + overview.blocked) : null),
+        overview.failure ? h('div', { className: 'dsp-taskAlert', role: 'status' }, '团队任务板异常：' + overview.failure) : null,
+        overview.rows.length === 0
+          ? h('div', { className: 'dsp-taskEmptyHint' }, emptyText)
+          : h('ul', { className: 'dsp-taskList' }, overview.rows.map(task =>
+            h('li', { key: task.key, className: 'dsp-taskItem', 'data-task-status': task.status },
+              h('span', { className: 'dsp-taskDot', 'data-status': task.status, 'aria-hidden': 'true' }),
+              h('div', { className: 'dsp-taskBody' },
+                h('span', { className: 'dsp-taskSubject' }, task.subject),
+                h('span', { className: 'dsp-taskMeta' },
+                  h('span', { className: 'dsp-taskStatus', 'data-status': task.status }, TASK_STATUS_LABELS[task.status]),
+                  task.owner ? h('span', {}, '负责人：' + task.owner) : null,
+                  task.blockedBy.length > 0 ? h('span', {}, '等待：' + task.blockedBy.join('、')) : null))))))
     }
 
     function Field(props) {
@@ -306,10 +436,36 @@ window.__ModuleLoader__.load({
           h('button', { type: 'button', className: 'dsp-btn dsp-btnDanger', disabled: !canDelete, title: canDelete ? '从草稿删除' : '本模板至少保留一个主代理预设', onClick: () => onDelete(preset), 'aria-label': '删除 ' + preset.name }, '删除')))
     }
 
-    return {
+    const api = {
       inject: ['slots', 'configForms'],
       apply(ctx) {
         const form = ctx.configForms.get(NS)
+        function TaskProgressSection({ useProjection, sessionId }) {
+          const [snap, setSnap] = useState(() => form.getSnapshot())
+          useEffect(() => form.subscribe(() => setSnap(form.getSnapshot())), [])
+          const appliedPreset = useProjection('agentPreset')
+          const team = useProjection('agentTeam')
+          const todos = useProjection('todos')
+          if (!leadPresetIdsFromSnapshot(snap).has(appliedPreset)) return null
+          const teamOverview = buildTeamOverview(team)
+          const todoOverview = buildTodoOverview(todos)
+          return h('div', { className: 'dsp-task', 'data-multi-agent-task-progress': 'v1', 'data-task-preset': appliedPreset, 'data-task-session': sessionId },
+            h('style', null, TASK_CSS),
+            h(TaskGroup, {
+              kind: 'shared',
+              title: '共享任务',
+              overview: teamOverview,
+              showBlocked: true,
+              emptyText: teamOverview.enabled ? '团队任务板暂无任务。' : '尚未开启智能体团队协作；开启并创建共享任务后显示在这里。',
+            }),
+            h(TaskGroup, {
+              kind: 'todos',
+              title: '主代理待办',
+              overview: todoOverview,
+              showBlocked: false,
+              emptyText: '主代理尚未写入待办。',
+            }))
+        }
         function MultiAgentPresetPanel() {
           const [snap, setSnap] = useState(() => form.getSnapshot())
           const [draft, setDraft] = useState([])
@@ -530,7 +686,15 @@ window.__ModuleLoader__.load({
           }
           return dispose
         })
+        ctx.slots.inject('conversation.session.panel.section', () => ctx.slots.register({
+          name: 'conversation.session.panel.section',
+          id: 'multi-agent-task-progress',
+          order: 180,
+          label: () => '任务进度',
+        }, TaskProgressSection))
       },
     }
+    Object.defineProperty(api, '__taskProgressTest', { value: { buildTeamOverview, buildTodoOverview, leadPresetIdsFromSnapshot } })
+    return api
   },
 })
