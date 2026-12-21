@@ -123,9 +123,16 @@ export function summarizeTaskTree(tree) {
  * (which older/unaware readers would reject) and writes no extra state.
  */
 export function projectTaskTreeEvent(state, event) {
-  if (event?.type !== 'tool/call' || event?.data?.name !== TASK_TREE_WRITE_TOOL) return state
+  const data = event?.data
+  let raw
+  if (event?.type === 'tool/call' && data?.name === TASK_TREE_WRITE_TOOL) {
+    raw = data.arguments
+  } else if (event?.type === 'tool/ptc-dispatch' && data?.name === TASK_TREE_WRITE_TOOL && data?.isError === false) {
+    raw = data.arguments
+  } else {
+    return state
+  }
   try {
-    const raw = event.data.arguments
     const args = typeof raw === 'string' ? JSON.parse(raw) : raw
     return normalizeTaskTree(args)
   } catch {

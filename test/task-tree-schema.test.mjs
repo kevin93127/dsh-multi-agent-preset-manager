@@ -33,6 +33,11 @@ test('task tree folds only valid native task_tree_write calls and ignores unrela
   assert.equal(projectTaskTreeEvent(state, { type: 'tool/call', data: { name: 'task_tree_write', arguments: '{bad' } }), state)
   const bad = projectTaskTreeEvent(state, { type: 'tool/call', data: { name: 'task_tree_write', arguments: JSON.stringify({ nodes: [{ id: 'R' }] }) } })
   assert.equal(bad, state)
+  const ptcArgs = { nodes: [{ id: 'R2', title: '需求二' }, { id: 'L2', parentId: 'R2', taskId: 'task-2' }] }
+  const failed = projectTaskTreeEvent(state, { type: 'tool/ptc-dispatch', data: { name: 'task_tree_write', arguments: ptcArgs, isError: true } })
+  assert.equal(failed, state)
+  const ptc = projectTaskTreeEvent(state, { type: 'tool/ptc-dispatch', data: { name: 'task_tree_write', arguments: ptcArgs, isError: false } })
+  assert.equal(ptc.nodes[0].id, 'R2')
 })
 
 test('task tree normalizes group and leaf fields and reports counts', () => {
