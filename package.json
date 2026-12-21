@@ -1,0 +1,70 @@
+{
+  "name": "dsh-multi-agent-preset-manager",
+  "version": "2.1.0",
+  "description": "DeepSeek Harness 的多智能体编排预设管理插件：用模板组织主代理与子代理角色，在 DSH 设置面板中可视化配置并动态注册；主代理进入新会话模式选择器，子代理角色只在后台委派。",
+  "icon": "icon.svg",
+  "license": "MIT",
+  "author": "kevin93127",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kevin93127/dsh-multi-agent-preset-manager.git"
+  },
+  "homepage": "https://github.com/kevin93127/dsh-multi-agent-preset-manager#readme",
+  "bugs": {
+    "url": "https://github.com/kevin93127/dsh-multi-agent-preset-manager/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "agent-presets",
+    "multi-agent",
+    "orchestration",
+    "deepseek-harness"
+  ],
+  "type": "module",
+  "engines": {
+    "dsh": "^0.3.0-rc.2"
+  },
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./role-guard": "./role-guard.mjs",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "default-templates.js",
+    "role-guard.mjs",
+    "agent.cordis.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "LICENSE",
+    "docs"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./agent.cordis.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-settings"
+      ]
+    },
+    "compatibility": {
+      "dsh": "^0.3.0-rc.2",
+      "dshReleases": {
+        "0.3.0-rc.2": "compatible"
+      }
+    }
+  }
+}

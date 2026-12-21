@@ -1,0 +1,8 @@
+# 多智能体编排预设管理 — DSH 0.3.0-rc.2 原生插件
+# 默认四个模板（软件开发 / WEB UI设计 / 软件测试 / 需求分析）由插件管理器
+# 从自身配置动态注册；模板与预设可在“设置 → 多智能体预设”专属面板中编辑。
+# 只用包名引用，发布到 npm 后不包含本机绝对路径。
+- insert:
+    - id: multi-agent-preset-manager
+      name: dsh-multi-agent-preset-manager
+      disabled: false
