@@ -45,7 +45,8 @@ window.__ModuleLoader__.load({
       .dsp-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(250px,1fr)); gap:10px; }
       .dsp-card { min-width:0; border:0.5px solid var(--dsw-alias-settings-card-stroke, rgba(127,127,127,.3)); border-radius:12px; padding:12px; background:var(--dsw-alias-settings-card-fill, rgba(127,127,127,.05)); display:flex; flex-direction:column; gap:8px; }
       .dsp-leadPanel .dsp-card { background:var(--dsw-alias-bg-module-platform, rgba(127,127,127,.08)); }
-      .dsp-cardTop { display:flex; gap:10px; justify-content:space-between; align-items:flex-start; }
+      .dsp-cardTop { display:flex; gap:10px; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; }
+      .dsp-cardTop > div { min-width:0; }
       .dsp-cardName { font-weight:600; font-size:14px; line-height:21px; overflow-wrap:anywhere; }
       .dsp-id { margin-left:6px; color:var(--dsw-alias-label-tertiary); font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:11px; font-weight:400; white-space:nowrap; }
       .dsp-badge { flex:none; display:inline-flex; align-items:center; border-radius:999px; padding:1px 8px; font-size:11px; font-weight:600; line-height:19px; white-space:nowrap; }
@@ -500,7 +501,7 @@ window.__ModuleLoader__.load({
       return h('article', { className: 'dsp-card', 'data-preset-id': preset.id, 'data-preset-kind': preset.kind },
         h('div', { className: 'dsp-cardTop' },
           h('div', {}, h('span', { className: 'dsp-cardName' }, preset.name || preset.id), h('code', { className: 'dsp-id' }, preset.id)),
-          h('span', { className: 'dsp-badge ' + (isLead ? 'dsp-badgeLead' : 'dsp-badgeRole') }, isLead ? '主代理 · 新模式可见' : '子代理 · 仅后台委派')),
+          h('span', { className: 'dsp-badge ' + (isLead ? 'dsp-badgeLead' : 'dsp-badgeRole') }, isLead ? '主代理 · 新会话可见' : '子代理')),
         h('p', { className: 'dsp-desc' }, preset.description || '（无描述）'),
         h('div', { className: 'dsp-meta' },
           isLead
@@ -725,8 +726,8 @@ window.__ModuleLoader__.load({
                 h('button', { type: 'button', className: 'dsp-btn dsp-btnDanger', disabled: draft.length <= 1, title: draft.length <= 1 ? '至少保留一个模板' : '从草稿删除整个模板', onClick: () => setTemplateDeleteTarget(active) }, '删除模板'))),
             h('div', { className: 'dsp-summary' },
               h('span', { className: 'dsp-pill' }, '模板 ' + draft.length + ' 个'),
-              h('span', { className: 'dsp-pill dsp-pillLead' }, '主代理 ' + totalLeads + ' 个 · 新模式可选'),
-              h('span', { className: 'dsp-pill' }, '子代理角色 ' + totalRoles + ' 个 · 仅后台委派'),
+              h('span', { className: 'dsp-pill dsp-pillLead' }, '主代理 ' + totalLeads + ' 个 · 新会话可选'),
+              h('span', { className: 'dsp-pill' }, '子代理角色 ' + totalRoles + ' 个'),
               dirty ? h('span', { className: 'dsp-pill dsp-pillDirty' }, '有未保存更改') : h('span', { className: 'dsp-pill' }, '已与配置同步')),
             h('div', { className: 'dsp-toolbar' },
               h('button', { type: 'button', className: 'dsp-btn', onClick: () => addNew('lead') }, '＋ 新增主代理预设'),

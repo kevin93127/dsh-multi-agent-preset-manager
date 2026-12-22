@@ -26,6 +26,17 @@ test('task progress is visible only for configured lead preset ids', () => {
   assert.equal(leadPresetIdsFromSnapshot({ status: 'unavailable' }).size, 0)
 })
 
+test('preset settings labels are concise and card badges can wrap instead of overflowing', () => {
+  assert.match(source, /isLead \? '主代理 · 新会话可见' : '子代理'/)
+  assert.match(source, /主代理 ' \+ totalLeads \+ ' 个 · 新会话可选'/)
+  assert.match(source, /子代理角色 ' \+ totalRoles \+ ' 个'\)/)
+  assert.equal(source.includes('新模式可见'), false)
+  assert.equal(source.includes('新模式可选'), false)
+  assert.equal(source.includes('仅后台委派'), false)
+  assert.match(source, /\.dsp-cardTop \{[^\n]*flex-wrap:wrap;[^\n]*\}/)
+  assert.match(source, /\.dsp-cardTop > div \{ min-width:0; \}/)
+})
+
 test('shared tasks summarize completion, in-progress, pending and blocked state', () => {
   const team = {
     enabled: true,
