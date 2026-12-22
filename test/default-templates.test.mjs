@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { DEFAULT_TEMPLATES, ROLE_COMMON } from '../default-templates.js'
+import { readFileSync } from 'node:fs'
+import { COLLAB_GUIDE, DEFAULT_TEMPLATES, ROLE_COMMON } from '../default-templates.js'
 import { TASK_TREE_GUIDE } from '../task-tree-schema.mjs'
 
 test('ships four templates and 22 globally unique presets', () => {
@@ -181,4 +182,48 @@ test('requirements template keeps confirmations business-only and records eviden
   for (const phrase of ['已取证确证口径专页', '配置项（即使需业务给初始值）', '把推断写成确证，均 FAIL', '已取证确证口径、界面示意图', '结论标签']) {
     assert.ok(byId['requirements-acceptance-reviewer'].persona.includes(phrase), 'reviewer: ' + phrase)
   }
+})
+
+test('shared collaboration guide fixes one-round rework, context handoff and call budgets', () => {
+  for (const phrase of ['协作预算与调用纪律', '核实/调研类 ≤150 次模型调用', '验收类 ≤100 次', '分析/实现类 ≤250 次', '到 80% 仍未收口', '默认最多 1 轮整改', '一次列全所有 blocker/FAIL 与观察项', '20 万 token', '30 万 token', '交接单', '同角色的全新 `subagent`', '`timeout_ms` 不小于 60000', '`team_task_*` 只在状态迁移', '共享索引', '不全量重读原文/PNG']) {
+    assert.ok(COLLAB_GUIDE.includes(phrase), phrase)
+  }
+})
+
+test('rework and handoff rules are aligned across shared guides and default templates', () => {
+  assert.ok(ROLE_COMMON.includes('默认总修订预算最多 1 轮'))
+  assert.ok(ROLE_COMMON.includes('整改按《协作预算与调用纪律》选择实例'))
+  assert.ok(ROLE_COMMON.includes('交接单'))
+  assert.ok(TASK_TREE_GUIDE.includes('默认调用上限见《协作预算与调用纪律》'))
+  assert.ok(TASK_TREE_GUIDE.includes('核实/调研类同批最多 3 个'))
+  assert.ok(TASK_TREE_GUIDE.includes('交接单'))
+  const byId = Object.fromEntries(DEFAULT_TEMPLATES.flatMap(template => template.presets).map(preset => [preset.id, preset]))
+  for (const phrase of ['同一任务默认最多再修订 **1 轮**', '原 coder 实例上下文未超阈值', '交接单']) {
+    assert.ok(byId.devstudio.persona.includes(phrase), 'devstudio: ' + phrase)
+  }
+  for (const phrase of ['默认最多 1 轮', '原设计师实例上下文未超阈值', '交接单']) {
+    assert.ok(byId['web-ui-design-lead'].persona.includes(phrase), 'web-ui-design-lead: ' + phrase)
+  }
+  for (const phrase of ['同一任务默认最多再修订 1 轮', '原执行负责人实例上下文未超阈值', '原修复者实例上下文未超阈值']) {
+    assert.ok(byId['software-testing-lead'].persona.includes(phrase), 'software-testing-lead: ' + phrase)
+  }
+  for (const phrase of ['同一任务默认最多再修订 1 轮', '原 analyst 实例上下文未超阈值']) {
+    assert.ok(byId['requirements-analysis-lead'].persona.includes(phrase), 'requirements-analysis-lead: ' + phrase)
+  }
+  for (const [id, preset] of Object.entries(byId)) {
+    assert.equal(preset.persona.includes('最多再修订 2 轮'), false, id)
+    assert.equal(preset.persona.includes('最多再修订 **2 轮**'), false, id)
+    assert.equal(preset.persona.includes('最多两轮'), false, id)
+    assert.equal(preset.persona.includes('保留上下文'), false, id)
+    assert.equal(preset.persona.includes('整改用 `send_message` 回原'), false, id)
+  }
+  assert.equal(ROLE_COMMON.includes('保留上下文'), false)
+  assert.equal(TASK_TREE_GUIDE.includes('保留上下文'), false)
+})
+
+test('index appends the fixed collaboration guide to every lead and role persona', () => {
+  const source = readFileSync(new URL('../index.js', import.meta.url), 'utf8')
+  assert.ok(source.includes("import { COLLAB_GUIDE, DEFAULT_TEMPLATES, PLAN_SECTION, ROLE_COMMON } from './default-templates.js'"))
+  assert.ok(source.includes('personaRow(`${preset.persona}${ROLE_COMMON}\\n\\n${COLLAB_GUIDE}`)'))
+  assert.ok(source.includes('personaRow(`${preset.persona}\\n\\n${TASK_TREE_GUIDE}\\n\\n${COLLAB_GUIDE}`)'))
 })

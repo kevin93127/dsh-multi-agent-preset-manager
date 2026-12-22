@@ -10,7 +10,7 @@
  */
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { DEFAULT_TEMPLATES, PLAN_SECTION, ROLE_COMMON } from './default-templates.js'
+import { COLLAB_GUIDE, DEFAULT_TEMPLATES, PLAN_SECTION, ROLE_COMMON } from './default-templates.js'
 import { TASK_TREE_GUIDE } from './task-tree-schema.mjs'
 
 // Profile-installed bundles can resolve DSH peers beside their generation,
@@ -92,7 +92,7 @@ function roleAllow(capabilities) {
 function buildRolePlugins(preset) {
   const caps = new Set(preset.capabilities)
   return [
-    personaRow(`${preset.persona}${ROLE_COMMON}`),
+    personaRow(`${preset.persona}${ROLE_COMMON}\n\n${COLLAB_GUIDE}`),
     plainRow('multi-agent-role-guard', ROLE_GUARD_URL, {
       config: { presetId: preset.id, allow: roleAllow(preset.capabilities) },
     }),
@@ -166,7 +166,7 @@ function buildLeadPlugins(preset, context) {
     plainRow('tool-workflow', '@deepseek-ai/dsh-tool-workflow', { config: { enableRunInBackground: true } }),
   ]
   return [
-    personaRow(`${preset.persona}\n\n${TASK_TREE_GUIDE}`),
+    personaRow(`${preset.persona}\n\n${TASK_TREE_GUIDE}\n\n${COLLAB_GUIDE}`),
     plainRow('agent-instructions', '@deepseek-ai/dsh-agent-instructions', { config: { maxBytes: 65536 } }),
     plainRow('time-context', '@deepseek-ai/dsh-time-context'),
     plainRow('tool-bash', '@deepseek-ai/dsh-tool-bash', { config: { enableRunInBackground: true } }),
