@@ -36,3 +36,26 @@ test('shared role rules no longer assume software-development paths', () => {
   assert.equal(ROLE_COMMON.includes('src/'), false)
   assert.equal(ROLE_COMMON.includes('cua_run_code'), true)
 })
+
+test('requirements template encodes the verified-before-decomposition gates', () => {
+  const template = DEFAULT_TEMPLATES.find(item => item.id === 'requirements-analysis')
+  assert.ok(template)
+  assert.equal(template.presets.length, 4)
+  assert.match(template.description, /先核实、后拆解/)
+  const byId = Object.fromEntries(template.presets.map(preset => [preset.id, preset]))
+  assert.deepEqual(byId['requirements-researcher'].capabilities, ['bash'])
+  assert.deepEqual(byId['requirements-analyst'].capabilities, ['fsWrite', 'bash'])
+  assert.deepEqual(byId['requirements-acceptance-reviewer'].capabilities, [])
+  for (const phrase of ['先核实、后拆解', '配置项', '数据补录', '待确认清单', 'workflow_state', 'task_tree_write', '全部原始需求', '用户确认前不得进入开发执行']) {
+    assert.ok(byId['requirements-analysis-lead'].persona.includes(phrase), phrase)
+  }
+  for (const phrase of ['调研不外包', '可取 / 需补 / 做不到 / UNVERIFIED', 'file:line', '术语对照', '只读']) {
+    assert.ok(byId['requirements-researcher'].persona.includes(phrase), phrase)
+  }
+  for (const phrase of ['单一目标、可独立验收、可独立上线', '0.5–3 人日', '背景/现状', '业务规则与口径', '验收要点', '需求单元总览', '待确认清单', '配置与数据清单', '口径与可行性', '界面示意图', '仅为线框，不代表最终视觉']) {
+    assert.ok(byId['requirements-analyst'].persona.includes(phrase), phrase)
+  }
+  for (const phrase of ['原文覆盖', '待确认核实', '术语对齐', '分类正确', '拆分质量', '界面示意', 'UNVERIFIED', 'changes_requested']) {
+    assert.ok(byId['requirements-acceptance-reviewer'].persona.includes(phrase), phrase)
+  }
+})
