@@ -2,10 +2,10 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { DEFAULT_TEMPLATES, ROLE_COMMON } from '../default-templates.js'
 
-test('ships four templates and 21 globally unique presets', () => {
+test('ships four templates and 22 globally unique presets', () => {
   assert.deepEqual(DEFAULT_TEMPLATES.map(template => template.name), ['软件开发', 'WEB UI设计', '软件测试', '需求分析'])
   const ids = DEFAULT_TEMPLATES.flatMap(template => template.presets.map(preset => preset.id))
-  assert.equal(ids.length, 21)
+  assert.equal(ids.length, 22)
   assert.equal(new Set(ids).size, ids.length)
   assert.equal(ids.includes('standard'), false)
   assert.equal(ids.includes('software-testing'), false)
@@ -57,5 +57,35 @@ test('requirements template encodes the verified-before-decomposition gates', ()
   }
   for (const phrase of ['原文覆盖', '待确认核实', '术语对齐', '分类正确', '拆分质量', '界面示意', 'UNVERIFIED', 'changes_requested']) {
     assert.ok(byId['requirements-acceptance-reviewer'].persona.includes(phrase), phrase)
+  }
+})
+
+test('software-testing template encodes the standards-first T0-T8 pipeline and fix closure', () => {
+  const template = DEFAULT_TEMPLATES.find(item => item.id === 'software-testing')
+  assert.ok(template)
+  assert.equal(template.presets.length, 6)
+  const byId = Object.fromEntries(template.presets.map(preset => [preset.id, preset]))
+  assert.deepEqual(byId['qa-risk-analyst'].capabilities, [])
+  assert.deepEqual(byId['qa-case-designer'].capabilities, ['fsWrite'])
+  assert.deepEqual(byId['qa-automation-engineer'].capabilities, ['fsWrite', 'strReplaceEditor', 'bash', 'jobs'])
+  assert.deepEqual(byId['qa-reviewer'].capabilities, ['bash'])
+  assert.deepEqual(byId['qa-fix-engineer'].capabilities, ['fsWrite', 'strReplaceEditor', 'bash', 'jobs'])
+  for (const phrase of ['T0 受理与解析', 'T5 测试执行', 'T7 独立复验', 'T8 修复与回归', '七类逐项给', 'PASS / FAIL / BLOCKED', 'S1 阻断', 'B1 测试执行', '未获批准不得派发任何测试执行子代理', 'qa-fix-engineer', 'workflow_state', 'task_tree_write']) {
+    assert.ok(byId['software-testing-lead'].persona.includes(phrase), phrase)
+  }
+  for (const phrase of ['方法选型', '等价类划分', '质量门禁', '环境与数据', '度量口径', '风险清单']) {
+    assert.ok(byId['qa-risk-analyst'].persona.includes(phrase), phrase)
+  }
+  for (const phrase of ['caseId', 'TC-<模块>-<序号>', '覆盖矩阵', '前置条件', '证据要求', 'P0–P3']) {
+    assert.ok(byId['qa-case-designer'].persona.includes(phrase), phrase)
+  }
+  for (const phrase of ['B1', '真实用户入口', '执行记录', '禁止削弱断言', 'PASS', 'FAIL', 'BLOCKED']) {
+    assert.ok(byId['qa-automation-engineer'].persona.includes(phrase), phrase)
+  }
+  for (const phrase of ['B2', 'B4', '复验单', '回归复验单', 'UNVERIFIED', '不得修改任何文件', '全新 `subagent`']) {
+    assert.ok(byId['qa-reviewer'].persona.includes(phrase), phrase)
+  }
+  for (const phrase of ['只有', '用户明确提出修复要求', '根因', '范围白名单', '修复交付单', '不得改测试用例或断言']) {
+    assert.ok(byId['qa-fix-engineer'].persona.includes(phrase), phrase)
   }
 })
