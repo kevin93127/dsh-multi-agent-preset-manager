@@ -12,6 +12,7 @@ import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { COLLAB_GUIDE, DEFAULT_TEMPLATES, PLAN_SECTION, ROLE_COMMON } from './default-templates.js'
 import { TASK_TREE_GUIDE } from './task-tree-schema.mjs'
+import { buildMigrationUpdate, normalizeMigrationState, TEMPLATE_MIGRATION_SCHEMA } from './template-migration.mjs'
 
 // Profile-installed bundles can resolve DSH peers beside their generation,
 // but this manager is deliberately loaded from its canonical source path so
@@ -36,6 +37,12 @@ const RESERVED_IDS = new Set(['standard', 'chat', 'ptc', 'minimal', 'cordis'])
 /** Settings exposed by the dedicated multi-agent preset tab. */
 export const Config = z.object({
   templates: z.array(z.any()).default(DEFAULT_TEMPLATES).volatile(),
+  templateMigration: z.any().default({
+    schemaVersion: TEMPLATE_MIGRATION_SCHEMA,
+    handled: {},
+    backups: [],
+    pending: [],
+  }).volatile(),
 })
 
 function plainRow(id, pluginName, options = {}) {
@@ -284,6 +291,7 @@ function buildDefinitions(templates, context) {
 export function apply(ctx, config) {
   const registry = ctx.agentPresets
   let disposed = false
+  let migrationStarted = false
   let activeDisposers = []
   let activeDefinitions = []
   let hiddenIds = new Set(DEFAULT_TEMPLATES.flatMap(template =>
@@ -320,7 +328,37 @@ export function apply(ctx, config) {
 
   ctx.inject(['settings'], (child) => {
     child.effect(() => child.settings.configure({ auto: false }, ctx.fiber))
+    child.effect(() => {
+      let active = true
+      queueMicrotask(() => {
+        if (!active || disposed || migrationStarted) return
+        migrationStarted = true
+        void migrateSavedTemplates(child.settings).finally(() => { migrationStarted = false })
+      })
+      return () => { active = false }
+    })
   })
+
+  async function migrateSavedTemplates(settings) {
+    try {
+      const descriptor = settings.describe().find(row => row.ns === name)
+      if (!descriptor || !descriptor.value || !Array.isArray(descriptor.value.templates)) return
+      const templates = descriptor.value.templates
+      const state = normalizeMigrationState(descriptor.value.templateMigration)
+      const update = buildMigrationUpdate(templates, state)
+      if (!update.changed) return
+      await settings.update(name, update.patch)
+      const plan = update.plan
+      if (plan.autoUpgraded.length > 0) {
+        ctx.logger.info(`multi-agent-preset-manager: auto-upgraded untouched built-ins: ${plan.autoUpgraded.map(item => item.id).join(', ')}`)
+      }
+      if (plan.pending.length > 0) {
+        ctx.logger.info(`multi-agent-preset-manager: migration needs a decision for: ${plan.pending.map(item => item.id).join(', ')}`)
+      }
+    } catch (error) {
+      ctx.logger.warn(`multi-agent-preset-manager: template migration check failed: ${error?.stack ?? String(error)}`)
+    }
+  }
 
   async function unregisterActive() {
     const disposers = activeDisposers

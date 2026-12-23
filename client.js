@@ -76,6 +76,15 @@ window.__ModuleLoader__.load({
       .dsp-modalTitle { margin:0; font-size:16px; font-weight:600; }
       .dsp-modalBody { padding:4px 18px 14px; overflow:auto; display:flex; flex-direction:column; gap:12px; }
       .dsp-modalFoot { border-top:0.5px solid var(--dsw-alias-settings-card-stroke, rgba(127,127,127,.3)); padding:12px 18px; display:flex; justify-content:flex-end; gap:8px; align-items:center; }
+      .dsp-migOptions { display:flex; flex-direction:column; gap:8px; }
+      .dsp-migOption { appearance:none; width:100%; text-align:left; border:0.5px solid var(--dsw-alias-settings-card-stroke, rgba(127,127,127,.4)); border-radius:11px; background:transparent; color:var(--dsw-alias-label-primary); padding:9px 12px; font:inherit; cursor:pointer; }
+      .dsp-migOption:hover:not(:disabled) { border-color:var(--dsw-alias-border-selected, #4b8df8); background:var(--dsw-alias-interactive-bg-hover, rgba(127,127,127,.12)); }
+      .dsp-migOption:disabled { opacity:.48; cursor:not-allowed; }
+      .dsp-migOption strong { display:block; font-size:13px; line-height:20px; }
+      .dsp-migOption span { display:block; color:var(--dsw-alias-label-tertiary); font-size:11px; line-height:18px; margin-top:2px; }
+      .dsp-migItem { border:0.5px solid var(--dsw-alias-settings-card-stroke, rgba(127,127,127,.35)); border-radius:10px; padding:8px 10px; display:flex; flex-direction:column; gap:2px; }
+      .dsp-migItem strong { font-size:13px; }
+      .dsp-migItem span { color:var(--dsw-alias-label-tertiary); font-size:11px; line-height:18px; }
       .dsp-formRow { display:flex; flex-direction:column; gap:4px; }
       .dsp-label { font-size:12px; font-weight:600; color:var(--dsw-alias-label-secondary, inherit); }
       .dsp-hint { margin:0; font-size:11px; color:var(--dsw-alias-label-tertiary); line-height:18px; }
@@ -494,6 +503,33 @@ window.__ModuleLoader__.load({
             h('button', { type: 'button', className: 'dsp-btn dsp-btnPrimary', onClick: submit }, editor.mode === 'new' ? '加入草稿' : '更新草稿'))))
     }
 
+    function MigrationModal({ pending, busy, error, onChoose }) {
+      const firstRef = useRef(null)
+      useEffect(() => { if (firstRef.current) firstRef.current.focus() }, [])
+      const choices = [
+        { key: 'apply-new', label: '1. 直接应用新的内置模板', hint: '用新版整体替换这些模板；你修改过的旧模板会另存为备份。' },
+        { key: 'keep-old', label: '2. 保留我修改过的旧模板', hint: '不改模板和预设；记录本次选择，同一个新版不会反复提示。' },
+        { key: 'merge', label: '3. 尝试在新版和我的修改之间合并', hint: '以你的版本为基础尝试合入新版优化；冲突处保留你的写法，并在下方列出。' },
+      ]
+      return h('div', { className: 'dsp-modalBackdrop', role: 'presentation' },
+        h('div', { className: 'dsp-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': '内置模板更新需要决策', 'data-migration-modal': 'v1', style: { width: 'min(760px, calc(100vw - 44px))' } },
+          h('div', { className: 'dsp-modalHead' }, h('h3', { className: 'dsp-modalTitle' }, '内置模板有更新，需要你决定')),
+          h('div', { className: 'dsp-modalBody' },
+            h('div', { className: 'dsp-note dsp-noteInfo' }, '检测到以下内置模板被本地修改过，因此没有自动覆盖。你新增的模板不受影响；未修改过的旧内置模板已经自动升级。'),
+            h('div', { className: 'dsp-migOptions' }, pending.map(item => h('div', { className: 'dsp-migItem', key: item.id, 'data-migration-template': item.id },
+              h('strong', {}, item.name + '（' + item.id + '）'),
+              h('span', {}, '基线 ' + item.fromVersion + ' → 新版 ' + item.toVersion + ' · 可合入 ' + item.changes.length + ' 项' + (item.conflicts.length > 0 ? ' · 冲突 ' + item.conflicts.length + ' 处，合并时保留你的版本' : ' · 未发现冲突') + '。')))),
+            pending.some(item => item.conflicts.length > 0) ? h('details', {},
+              h('summary', { style: { cursor: 'pointer', fontSize: '12px' } }, '查看合并冲突位置'),
+              pending.flatMap(item => item.conflicts.map((conflict, index) => h('div', { key: item.id + '-' + index, className: 'dsp-hint' }, item.id + ' / ' + conflict)))) : null,
+            h('div', { className: 'dsp-migOptions', role: 'group', 'aria-label': '迁移决策' }, choices.map((choice, index) => h('button', {
+              key: choice.key, ref: index === 0 ? firstRef : undefined, type: 'button', className: 'dsp-migOption', disabled: busy,
+              'data-migration-choice': choice.key, onClick: () => onChoose(choice.key),
+            }, h('strong', {}, choice.label), h('span', {}, choice.hint)))),
+            error ? h('div', { className: 'dsp-note dsp-noteError', role: 'alert' }, error) : null),
+          busy ? h('div', { className: 'dsp-modalFoot' }, h('span', { className: 'dsp-hint' }, '正在保存迁移决策…')) : null))
+    }
+
     function Card({ preset, leadCount, onEdit, onCopy, onDelete }) {
       const isLead = preset.kind === 'lead'
       const canDelete = !isLead || leadCount > 1
@@ -573,8 +609,13 @@ window.__ModuleLoader__.load({
           const [templateDeleteTarget, setTemplateDeleteTarget] = useState(null)
           const [message, setMessage] = useState(null)
           const [error, setError] = useState(null)
+          const [migrationBusy, setMigrationBusy] = useState(false)
+          const [migrationError, setMigrationError] = useState(null)
           useEffect(() => form.subscribe(() => setSnap(form.getSnapshot())), [])
           const snapTemplates = snap.status === 'ready' && snap.value && Array.isArray(snap.value.templates) ? snap.value.templates : []
+          const migrationPending = snap.status === 'ready' && snap.value && snap.value.templateMigration && Array.isArray(snap.value.templateMigration.pending)
+            ? snap.value.templateMigration.pending
+            : []
           useEffect(() => {
             if (!dirty && snap.status === 'ready' && snap.value && Array.isArray(snap.value.templates)) {
               const next = clone(snap.value.templates)
@@ -690,6 +731,64 @@ window.__ModuleLoader__.load({
               setError('保存失败：' + (reason && reason.message ? reason.message : String(reason)))
             } finally { setSaving(false) }
           }
+          async function decideMigration(choice) {
+            const live = form.getSnapshot()
+            const current = live.value && live.value.templateMigration
+            const pending = current && Array.isArray(current.pending) ? current.pending : []
+            if (pending.length === 0 || migrationBusy) return
+            setMigrationBusy(true)
+            setMigrationError(null)
+            try {
+              const nextTemplates = clone(live.value.templates)
+              const nextState = clone(current)
+              nextState.handled = nextState.handled && typeof nextState.handled === 'object' ? nextState.handled : {}
+              nextState.backups = Array.isArray(nextState.backups) ? nextState.backups : []
+              const now = new Date().toISOString()
+              const stamp = Date.now().toString(36)
+              pending.forEach((item, index) => {
+                if (choice === 'apply-new' || choice === 'merge') {
+                  const at = nextTemplates.findIndex(template => template.id === item.id)
+                  if (at < 0) throw new Error('待迁移模板「' + item.id + '」已不存在，请重新打开设置页。')
+                  nextState.backups.push({
+                    id: 'bkp-' + item.id + '-' + stamp + '-' + index,
+                    templateId: item.id,
+                    templateName: item.name,
+                    createdAt: now,
+                    reason: choice === 'apply-new' ? 'apply-new' : 'merge',
+                    fromVersion: item.fromVersion,
+                    toVersion: item.toVersion,
+                    sourceDigest: item.savedDigest,
+                    template: clone(nextTemplates[at]),
+                  })
+                  nextTemplates[at] = clone(choice === 'apply-new' ? item.newTemplate : item.mergedTemplate)
+                }
+                nextState.handled[item.id] = { decision: choice, targetDigest: item.targetDigest, at: now }
+              })
+              nextState.pending = []
+              const ops = [
+                { op: 'set', path: ['templates'], value: nextTemplates },
+                { op: 'set', path: ['templateMigration'], value: nextState },
+              ]
+              let ok
+              if (typeof form.mutate === 'function') ok = await form.mutate(ops, live.revision)
+              else {
+                ok = await form.set('templates', nextTemplates)
+                if (ok) ok = await form.set('templateMigration', nextState)
+              }
+              if (!ok) {
+                setMigrationError('迁移决策被 DSH 配置服务拒绝，请刷新后重试。')
+                return
+              }
+              setDraft(clone(nextTemplates))
+              setDirty(false)
+              setError(null)
+              if (choice === 'keep-old') setMessage('已保留你修改过的旧模板；同一新版不再重复提示。')
+              else if (choice === 'apply-new') setMessage('已应用新的内置模板，你修改过的旧模板已备份保存。')
+              else setMessage('已尝试合入新版优化；冲突处保留你的版本，旧模板已备份保存。')
+            } catch (reason) {
+              setMigrationError('处理迁移决策失败：' + (reason && reason.message ? reason.message : String(reason)))
+            } finally { setMigrationBusy(false) }
+          }
           if (snap.status !== 'ready' || !snap.value || !Array.isArray(snap.value.templates) || active === null) {
             return h('div', { className: 'dsp-root' }, h('style', null, CSS),
               h('h2', { className: 'dsp-title' }, '多智能体编排预设管理'),
@@ -762,7 +861,8 @@ window.__ModuleLoader__.load({
                 h('div', { className: 'dsp-modalBody' }, h('p', { style: { margin: 0 } }, '将从当前草稿删除模板「' + templateDeleteTarget.name + '」及其 ' + templateDeleteTarget.presets.length + ' 个预设。其他模板不受影响；保存更改后才会从 DSH 注册表移除。')),
                 h('div', { className: 'dsp-modalFoot' },
                   h('button', { type: 'button', className: 'dsp-btn', onClick: () => setTemplateDeleteTarget(null) }, '取消'),
-                  h('button', { type: 'button', className: 'dsp-btn dsp-btnDanger', onClick: confirmTemplateDelete }, '确认删除模板')))) : null)
+                  h('button', { type: 'button', className: 'dsp-btn dsp-btnDanger', onClick: confirmTemplateDelete }, '确认删除模板')))) : null,
+            migrationPending.length > 0 ? h(MigrationModal, { pending: migrationPending, busy: migrationBusy, error: migrationError, onChoose: decideMigration }) : null)
         }
         ctx.slots.inject('settings.section', () => {
           const dispose = ctx.slots.register({
