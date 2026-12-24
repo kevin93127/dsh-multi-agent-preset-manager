@@ -3,7 +3,7 @@ import { brotliDecompressSync } from 'node:zlib'
 import { DEFAULT_TEMPLATES } from './default-templates.js'
 import { BUILTIN_HISTORY_BROTLI } from './template-history.mjs'
 
-export const TEMPLATE_TARGET_VERSION = '2.7.1'
+export const TEMPLATE_TARGET_VERSION = '2.7.2'
 export const TEMPLATE_MIGRATION_SCHEMA = 1
 
 let historyCache
@@ -320,6 +320,14 @@ function mergePreset(base, user, next, path, report) {
   }
   if (Array.isArray(user.capabilities) || Array.isArray(next.capabilities)) {
     out.capabilities = mergeCapabilities(base.capabilities || [], user.capabilities || [], next.capabilities || [], path + '.capabilities', report)
+  }
+  if (next.budgetClass !== undefined || user.budgetClass !== undefined || base.budgetClass !== undefined) {
+    if (user.budgetClass === base.budgetClass) {
+      if (next.budgetClass !== base.budgetClass) report.changes.push(path + '.budgetClass')
+      out.budgetClass = next.budgetClass
+    } else if (next.budgetClass !== base.budgetClass && user.budgetClass !== next.budgetClass) {
+      report.conflicts.push(path + '.budgetClass')
+    }
   }
   return out
 }

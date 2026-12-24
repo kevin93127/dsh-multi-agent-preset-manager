@@ -69,7 +69,7 @@ test('modified old built-in becomes pending with complete new template and user-
   assert.deepEqual(result.pending.map(item => item.id), ['requirements-analysis'])
   const item = result.pending[0]
   assert.equal(item.fromVersion, '2.6.0')
-  assert.equal(item.toVersion, '2.7.1')
+  assert.equal(item.toVersion, '2.7.2')
   assert.equal(item.targetDigest, templateDigest(currentRequirements))
   assert.equal(item.savedDigest, templateDigest(before))
   assert.equal(sameTemplateData(item.newTemplate, currentRequirements), true)
@@ -200,4 +200,19 @@ test('structured merge reports conflicts and keeps the user copy when both chang
   assert.equal(result.template.presets[0].persona.includes('L3 新规则'), false)
   assert.equal(result.template.presets[1].persona, next.presets[1].persona, 'unmodified user preset adopts new text')
   assert.ok(result.conflicts.some(path => path.includes('demo-lead.persona:3')))
+})
+
+test('structured merge adopts the new budgetClass metadata when the user did not customize it', () => {
+  const base = structuredClone(oldRequirements)
+  const user = structuredClone(oldRequirements)
+  const next = structuredClone(currentRequirements)
+  const targetRole = next.presets.find(preset => preset.id === 'requirements-researcher')
+  const userRole = user.presets.find(preset => preset.id === 'requirements-researcher')
+  assert.equal(targetRole.budgetClass, 'research')
+  assert.equal(userRole.budgetClass, undefined)
+  userRole.persona += '\n\n用户自定义：优先查官方文档。'
+  const result = mergeTemplates(base, user, next)
+  const mergedRole = result.template.presets.find(preset => preset.id === 'requirements-researcher')
+  assert.equal(mergedRole.budgetClass, 'research')
+  assert.match(mergedRole.persona, /用户自定义：优先查官方文档。/)
 })

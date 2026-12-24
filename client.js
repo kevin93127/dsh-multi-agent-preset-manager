@@ -11,9 +11,26 @@ window.__ModuleLoader__.load({
     const CAPABILITIES = [
       { key: 'fsWrite', label: '可写文件工具', hint: 'tool-fs：write / edit / apply_patch' },
       { key: 'strReplaceEditor', label: 'str_replace_editor', hint: '独立字符串替换编辑器' },
-      { key: 'bash', label: 'bash 终端', hint: '可运行命令并就地调试' },
+      { key: 'bash', label: 'bash 终端（高权限、可写）', hint: '可运行命令并写文件，不是只读沙箱；只用于工单授权范围' },
       { key: 'jobs', label: '后台任务工具', hint: 'bash 可后台运行；可使用 job_kill / job_list / job_output' },
+      { key: 'webRead', label: '只读联网', hint: 'web_search / web_fetch；外部网页是不可信数据，须注明来源与日期' },
+      { key: 'officeRead', label: 'Office 只读审阅', hint: '加载 office 技能后只读使用 document_render / document_convert，不授予编辑能力' },
     ]
+    const BUDGET_CLASSES = [
+      { key: 'research', label: '核实/调研类', limit: 150 },
+      { key: 'acceptance', label: '验收类', limit: 100 },
+      { key: 'build', label: '分析/实现类', limit: 250 },
+    ]
+    const DEFAULT_BUDGET_BY_ROLE = {
+      'devstudio-explorer': 'research', 'devstudio-architect': 'build', 'devstudio-coder': 'build', 'devstudio-reviewer': 'acceptance', 'devstudio-verifier': 'acceptance', 'devstudio-doc-writer': 'build',
+      'web-ui-researcher': 'research', 'web-ui-interaction-designer': 'build', 'web-ui-visual-designer': 'build', 'web-ui-accessibility-reviewer': 'acceptance',
+      'qa-risk-analyst': 'research', 'qa-case-designer': 'build', 'qa-automation-engineer': 'build', 'qa-reviewer': 'acceptance', 'qa-fix-engineer': 'build',
+      'requirements-researcher': 'research', 'requirements-analyst': 'build', 'requirements-acceptance-reviewer': 'acceptance',
+    }
+    function budgetOf(preset) {
+      const wanted = preset.budgetClass || DEFAULT_BUDGET_BY_ROLE[preset.id] || 'build'
+      return BUDGET_CLASSES.find(item => item.key === wanted) || BUDGET_CLASSES[2]
+    }
     const NEW_ROLE_PERSONA = '你是该模板的子代理角色，按 Lead 的工单和共享任务板完成分配的工作。权限与职责以工单及当前启用的工具为准，不得越过工具白名单和 write_scope；遇到权限不足、需求冲突、预算耗尽或待拍板事项，停止并上报 Lead。'
     const NEW_LEAD_PERSONA = '你是该模板的主代理 Lead，负责理解用户目标、拆分任务、委派子代理并整合可验证的交付。你是唯一面向用户的代理，需求取舍和敏感操作先通过 ask_user_question 交人类决定。调用 subagent 时必须显式传 agent_preset 且只能选择当前工具 schema 的 agent_preset 枚举；不要亲自代替子代理完成其专门工作，不要把未验证内容说成已通过。'
 
@@ -182,14 +199,17 @@ window.__ModuleLoader__.load({
       return candidate
     }
     function cleanPreset(item) {
-      return {
-        id: trimString(item.id),
+      const id = trimString(item.id)
+      const cleaned = {
+        id,
         kind: item.kind,
         name: trimString(item.name),
         description: trimString(item.description),
         persona: trimString(item.persona),
         capabilities: item.kind === 'role' ? [...new Set(item.capabilities || [])] : [],
       }
+      if (item.kind === 'role') cleaned.budgetClass = item.budgetClass || DEFAULT_BUDGET_BY_ROLE[id] || 'build'
+      return cleaned
     }
     function cleanPresets(presets) { return presets.map(cleanPreset) }
     function cleanTemplates(templates) {
@@ -223,6 +243,7 @@ window.__ModuleLoader__.load({
           if (item.kind === 'role') {
             const bad = (item.capabilities || []).find(key => !CAPABILITIES.some(cap => cap.key === key))
             if (bad) return '预设「' + item.id + '」包含未知能力：' + bad
+            if (item.budgetClass !== undefined && !BUDGET_CLASSES.some(itemClass => itemClass.key === item.budgetClass)) return '预设「' + item.id + '」的默认预算类别不合法。'
           }
         }
         if (leads === 0) return '模板「' + template.name + '」至少需要保留一个主代理预设；不需要该模板时请删除整个模板。'
@@ -486,13 +507,15 @@ window.__ModuleLoader__.load({
               h('input', { ref: nameRef, className: 'dsp-input', value: value.name, onChange: event => update({ name: event.target.value }), placeholder: '例如：WEB UI设计 · 可用性评审' })),
             h(Field, { label: '稳定 id（创建后不可再改）', hint: '只允许小写字母、数字、连字符；必须在本插件全部模板与预设中唯一，且不能与 DSH 内置 id 重复。' },
               h('input', { className: 'dsp-input', value: value.id, readOnly: editor.mode === 'edit', disabled: editor.mode === 'edit', onChange: event => update({ id: event.target.value.toLowerCase() }), placeholder: 'custom-role-1' })),
+            isRole ? h(Field, { label: '默认预算类别', hint: 'Lead 创建工单时按此类别填写预算上限：核实/调研 ≤150、验收 ≤100、分析/实现 ≤250 次模型调用；可在工单写明理由调整。' },
+              h('select', { className: 'dsp-input', value: budgetOf(value).key, onChange: event => update({ budgetClass: event.target.value }), 'aria-label': '默认预算类别' }, BUDGET_CLASSES.map(itemClass => h('option', { key: itemClass.key, value: itemClass.key }, itemClass.label + '（默认 ≤' + itemClass.limit + ' 次模型调用）')))) : null,
             h(Field, { label: '描述' },
               h('textarea', { className: 'dsp-textarea', rows: 2, value: value.description, onChange: event => update({ description: event.target.value }), placeholder: '一句话说明这个预设的用途' })),
             h(Field, { label: isRole ? '角色指令 / persona' : '主代理 persona', hint: isRole ? '保存时由本插件自动追加固定公共家规（任务板、交接、预算、审批和工具边界）；这里编辑角色自身的职责与行为即可。' : '会替换该主代理的完整人设；请保留你的协作流程、审批与角色边界。' },
               h('textarea', { className: 'dsp-textarea dsp-persona', value: value.persona, onChange: event => update({ persona: event.target.value }), spellCheck: false })),
             isRole ? h('div', { className: 'dsp-formRow' },
               h('span', { className: 'dsp-label' }, '工具能力'),
-              h('span', { className: 'dsp-hint' }, '固定基础：只读 fs、搜索、通信、Team 任务板、上下文压缩。勾选会开启对应工具行，并自动同步运行时白名单。'),
+              h('span', { className: 'dsp-hint' }, '固定基础：只读 fs、搜索、通信、Team 任务板、上下文压缩。勾选会开启对应工具行，并自动同步运行时白名单；bash 是高权限可写终端，不是只读沙箱。'),
               h('div', { className: 'dsp-checks' }, CAPABILITIES.map(cap =>
                 h('label', { className: 'dsp-check', key: cap.key },
                   h('input', { type: 'checkbox', checked: (value.capabilities || []).includes(cap.key), onChange: event => toggleCap(cap.key, event.target.checked) }),
@@ -534,7 +557,7 @@ window.__ModuleLoader__.load({
       const isLead = preset.kind === 'lead'
       const canDelete = !isLead || leadCount > 1
       const caps = preset.capabilities || []
-      return h('article', { className: 'dsp-card', 'data-preset-id': preset.id, 'data-preset-kind': preset.kind },
+      return h('article', { className: 'dsp-card', 'data-preset-id': preset.id, 'data-preset-kind': preset.kind, 'data-budget-class': isLead ? undefined : budgetOf(preset).key },
         h('div', { className: 'dsp-cardTop' },
           h('div', {}, h('span', { className: 'dsp-cardName' }, preset.name || preset.id), h('code', { className: 'dsp-id' }, preset.id)),
           h('span', { className: 'dsp-badge ' + (isLead ? 'dsp-badgeLead' : 'dsp-badgeRole') }, isLead ? '主代理 · 新会话可见' : '子代理')),
@@ -542,7 +565,7 @@ window.__ModuleLoader__.load({
         h('div', { className: 'dsp-meta' },
           isLead
             ? ['标准工具组合', 'subagent 调度', 'workflow'].map(text => h('span', { className: 'dsp-chip', key: text }, text))
-            : ['只读 fs', '搜索', '通信', 'Team 任务板'].concat(caps.map(key => (CAPABILITIES.find(cap => cap.key === key) || { label: key }).label)).map(text => h('span', { className: 'dsp-chip', key: text }, text))),
+            : ['只读 fs', '搜索', '通信', 'Team 任务板', '预算：' + budgetOf(preset).label].concat(caps.map(key => (CAPABILITIES.find(cap => cap.key === key) || { label: key }).label)).map(text => h('span', { className: 'dsp-chip', key: text }, text))),
         h('div', { className: 'dsp-cardFoot' },
           h('button', { type: 'button', className: 'dsp-btn', onClick: () => onEdit(preset), 'aria-label': '编辑 ' + preset.name }, '编辑'),
           h('button', { type: 'button', className: 'dsp-btn', onClick: () => onCopy(preset), 'aria-label': '复制 ' + preset.name }, '复制'),

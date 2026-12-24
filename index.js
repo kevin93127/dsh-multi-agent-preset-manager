@@ -31,7 +31,15 @@ export const inject = ['agentPresets']
 
 const ROLE_GUARD_URL = new URL('./role-guard.mjs', import.meta.url).href
 const TASK_TREE_TOOL_URL = new URL('./task-tree-tool.mjs', import.meta.url).href
-const CAPABILITIES = ['fsWrite', 'strReplaceEditor', 'bash', 'jobs']
+const CAPABILITIES = ['fsWrite', 'strReplaceEditor', 'bash', 'jobs', 'webRead', 'officeRead']
+const BUDGET_CLASSES = ['research', 'acceptance', 'build']
+const BUDGET_CLASS_INFO = {
+  research: { label: '核实/调研类', limit: 150 },
+  acceptance: { label: '验收类', limit: 100 },
+  build: { label: '分析/实现类', limit: 250 },
+}
+const DEFAULT_BUDGET_BY_ROLE = new Map(DEFAULT_TEMPLATES.flatMap(template =>
+  template.presets.filter(preset => preset.kind === 'role').map(preset => [preset.id, preset.budgetClass])))
 const RESERVED_IDS = new Set(['standard', 'chat', 'ptc', 'minimal', 'cordis'])
 
 /** Settings exposed by the dedicated multi-agent preset tab. */
@@ -93,13 +101,17 @@ function roleAllow(capabilities) {
   if (caps.has('strReplaceEditor')) allow.push('str_replace_editor')
   if (caps.has('bash')) allow.push('bash')
   if (caps.has('jobs')) allow.push('job_kill', 'job_list', 'job_output')
+  if (caps.has('webRead')) allow.push('web_search', 'web_fetch')
+  if (caps.has('officeRead')) allow.push('skill', 'document_render', 'document_convert')
   return [...new Set(allow)].sort()
 }
 
 function buildRolePlugins(preset) {
   const caps = new Set(preset.capabilities)
+  const budgetClass = preset.budgetClass || DEFAULT_BUDGET_BY_ROLE.get(preset.id) || 'build'
+  const budgetInfo = BUDGET_CLASS_INFO[budgetClass]
   return [
-    personaRow(`${preset.persona}${ROLE_COMMON}\n\n${COLLAB_GUIDE}`),
+    personaRow(`${preset.persona}${ROLE_COMMON}\n\n${COLLAB_GUIDE}\n\n默认预算类别：${budgetInfo.label}（budgetClass=${budgetClass}，默认调用上限 ≤${budgetInfo.limit} 次模型调用；以 Lead 在工单 budget 写明的上限为准）。`),
     plainRow('multi-agent-role-guard', ROLE_GUARD_URL, {
       config: { presetId: preset.id, allow: roleAllow(preset.capabilities) },
     }),
@@ -122,8 +134,8 @@ function buildRolePlugins(preset) {
     }),
     plainRow('tool-jobs', '@deepseek-ai/dsh-tool-jobs', { disabled: !caps.has('jobs') }),
     plainRow('tool-schedule', '@deepseek-ai/dsh-tool-schedule', { disabled: true }),
-    plainRow('skill-filesystem', '@deepseek-ai/dsh-skill-filesystem', { disabled: true }),
-    plainRow('tool-skill', '@deepseek-ai/dsh-tool-skill', { disabled: true }),
+    plainRow('skill-filesystem', '@deepseek-ai/dsh-skill-filesystem', caps.has('officeRead') ? {} : { disabled: true }),
+    plainRow('tool-skill', '@deepseek-ai/dsh-tool-skill', caps.has('officeRead') ? {} : { disabled: true }),
     plainRow('command-goal', '@deepseek-ai/dsh-command-goal', { disabled: true }),
     plainRow('tool-goal', '@deepseek-ai/dsh-tool-goal', { disabled: true }),
     plainRow('plan-mode', '@deepseek-ai/dsh-plan-mode', { disabled: true }),
@@ -137,17 +149,17 @@ function buildRolePlugins(preset) {
     plainRow('tool-workflow', '@deepseek-ai/dsh-tool-workflow', { disabled: true }),
     plainRow('tool-ask-user', '@deepseek-ai/dsh-tool-ask-user', { disabled: true }),
     plainRow('tool-todo', '@deepseek-ai/dsh-tool-todo', { disabled: true }),
-    plainRow('tool-web', '@deepseek-ai/dsh-tool-web', { disabled: true }),
+    plainRow('tool-web', '@deepseek-ai/dsh-tool-web', caps.has('webRead') ? { config: { fetch: true, searchTimeoutMs: 60000 } } : { disabled: true }),
     plainRow('tool-cordis', '@deepseek-ai/dsh-tool-cordis', { disabled: true }),
     plainRow('present', '@deepseek-ai/dsh-tool-present', { disabled: true }),
-    plainRow('tool-document', '@deepseek-ai/dsh-tool-document', { disabled: true }),
+    plainRow('tool-document', '@deepseek-ai/dsh-tool-document', caps.has('officeRead') ? {} : { disabled: true }),
     plainRow('tool-plugin-manager', '@deepseek-ai/dsh-plugin-manager/tools', { disabled: true }),
     plainRow('tool-plugin-market', '@deepseek-ai/dsh-plugin-market/tools', { disabled: true }),
   ]
 }
 
 function buildLeadPlugins(preset, context) {
-  const { roleIds, defaultRoleId, hasProfileContext } = context
+  const { roleIds, defaultRoleId, hasProfileContext, budgetRoster } = context
   const delegation = [
     plainRow('tool-subagent-control', '@deepseek-ai/dsh-tool-subagent-control', {
       config: { interrupt: true },
@@ -173,7 +185,7 @@ function buildLeadPlugins(preset, context) {
     plainRow('tool-workflow', '@deepseek-ai/dsh-tool-workflow', { config: { enableRunInBackground: true } }),
   ]
   return [
-    personaRow(`${preset.persona}\n\n${TASK_TREE_GUIDE}\n\n${COLLAB_GUIDE}`),
+    personaRow(`${preset.persona}\n\n${TASK_TREE_GUIDE}\n\n${COLLAB_GUIDE}${budgetRoster ? `\n\n## 本模板角色默认预算类别\n\n${budgetRoster}\n\n给子代理写工单 budget 时按角色 budgetClass 对应默认上限（research=核实/调研≤150，acceptance=验收≤100，build=分析/实现≤250）；可在 budget 写明理由调整。` : ''}`),
     plainRow('agent-instructions', '@deepseek-ai/dsh-agent-instructions', { config: { maxBytes: 65536 } }),
     plainRow('time-context', '@deepseek-ai/dsh-time-context'),
     plainRow('tool-bash', '@deepseek-ai/dsh-tool-bash', { config: { enableRunInBackground: true } }),
@@ -225,7 +237,17 @@ function normalizePreset(item, where, ids) {
   if (!Array.isArray(rawCaps) || rawCaps.some(cap => !CAPABILITIES.includes(cap))) {
     throw new Error(`preset "${id}" has an unknown capability`)
   }
-  return { id, kind: item.kind, name, description, persona, capabilities: [...new Set(rawCaps)] }
+  let budgetClass
+  if (item.kind === 'role') {
+    budgetClass = item.budgetClass === undefined || item.budgetClass === null || item.budgetClass === ''
+      ? DEFAULT_BUDGET_BY_ROLE.get(id) || 'build'
+      : item.budgetClass
+    if (!BUDGET_CLASSES.includes(budgetClass)) throw new Error(`preset "${id}" has an unknown budgetClass`)
+  }
+  return {
+    id, kind: item.kind, name, description, persona, capabilities: [...new Set(rawCaps)],
+    ...(budgetClass === undefined ? {} : { budgetClass }),
+  }
 }
 
 function normalizeTemplates(raw) {
@@ -263,6 +285,10 @@ function buildDefinitions(templates, context) {
   let leadOrder = 20
   for (const template of templates) {
     const roleIds = template.presets.filter(item => item.kind === 'role').map(item => item.id)
+    const budgetRoster = template.presets
+      .filter(item => item.kind === 'role')
+      .map(item => `${item.id}=${item.budgetClass || DEFAULT_BUDGET_BY_ROLE.get(item.id) || 'build'}`)
+      .join('、')
     hiddenIds.push(...roleIds)
     const defaultRoleId = roleIds.includes('devstudio-explorer') ? 'devstudio-explorer' : roleIds[0]
     for (const item of template.presets.filter(preset => preset.kind === 'role')) {
@@ -280,7 +306,7 @@ function buildDefinitions(templates, context) {
         name: item.name,
         description: item.description,
         order: leadOrder++,
-        plugins: buildLeadPlugins(item, { ...context, roleIds, defaultRoleId }),
+        plugins: buildLeadPlugins(item, { ...context, roleIds, defaultRoleId, budgetRoster }),
       })
     }
   }
