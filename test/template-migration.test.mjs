@@ -69,7 +69,7 @@ test('modified old built-in becomes pending with complete new template and user-
   assert.deepEqual(result.pending.map(item => item.id), ['requirements-analysis'])
   const item = result.pending[0]
   assert.equal(item.fromVersion, '2.6.0')
-  assert.equal(item.toVersion, '2.7.2')
+  assert.equal(item.toVersion, '2.7.3')
   assert.equal(item.targetDigest, templateDigest(currentRequirements))
   assert.equal(item.savedDigest, templateDigest(before))
   assert.equal(sameTemplateData(item.newTemplate, currentRequirements), true)

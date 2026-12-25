@@ -376,3 +376,51 @@ test('generic collaboration rules live once in shared guides while lead personas
   assert.ok(ROLE_COMMON.includes('按《协作预算与调用纪律》'))
   assert.ok(TASK_TREE_GUIDE.includes('按《协作预算与调用纪律》'))
 })
+
+test('shared guides distinguish document-layer observations from user-visible UI quality defects', () => {
+  assert.ok(ROLE_COMMON.includes('文档层观察项仅限报告、说明、规格等非验收对象文字载体'))
+  assert.ok(ROLE_COMMON.includes('用户可见界面的重叠、遮挡、裁切、对齐、可读性及与既有系统风格一致性属于产品或交付物验收'))
+  assert.equal(ROLE_COMMON.includes('文档、措辞、排版、编号、风格偏好等观察项'), false)
+  assert.ok(TASK_TREE_GUIDE.includes('用户可见界面的重叠、遮挡、裁切、对齐、可读性及与既有系统风格一致性属于验收对象'))
+  assert.ok(TASK_TREE_GUIDE.includes('违反已登记 AC 必须按缺陷/FAIL，不得归为文档层或风格偏好观察项'))
+  assert.ok(COLLAB_GUIDE.includes('纯报告/说明文档自身且不涉及交付物验收的文档层观察项不进入整改-复验循环'))
+  assert.ok(COLLAB_GUIDE.includes('用户可见界面的视觉/可读性缺陷不属文档层观察项'))
+  const byId = Object.fromEntries(DEFAULT_TEMPLATES.flatMap(template => template.presets).map(preset => [preset.id, preset]))
+  for (const id of ['devstudio-reviewer', 'web-ui-design-lead', 'web-ui-accessibility-reviewer']) {
+    assert.equal(byId[id].persona.includes('文档、排版、文案偏好等观察项'), false, id)
+    assert.equal(byId[id].persona.includes('文档、措辞、排版、编号、风格偏好等观察项'), false, id)
+  }
+})
+
+test('software-testing template makes UI visual quality a required T0–T8 acceptance object', () => {
+  const template = DEFAULT_TEMPLATES.find(item => item.id === 'software-testing')
+  const byId = Object.fromEntries(template.presets.map(preset => [preset.id, preset]))
+  const lead = byId['software-testing-lead'].persona
+  for (const phrase of [
+    'UI 视觉质量是必测验收对象', 'UI 验收基线', '同系统至少一个可访问的同类参考页面/组件或已有设计规范',
+    '逐视口实际查看截图并对照参考基线', '视口尺寸与文件路径', '截图存在但未实际目视检查也不能判 PASS',
+    '违反已登记 UI AC 的可见重叠、遮挡、裁切、错位、不可读或明显风格不一致', '不得因标为 S3/S4 或「纯 CSS」而豁免',
+    '功能通过不能抵消已登记 UI 缺陷', '不按「纯 CSS」等技术层默认降级', '正式 UI/视觉用例', '仅「控件存在/无报错/能保存」不能判 UI PASS',
+    '纯文档/文案偏好才记观察项', '报告必须设「UI/视觉质量」小节', '没有实际查看或缺少截图导致无法核验时判 `UNVERIFIED`',
+    'UI 回归必须重新截图并独立目视核对原缺陷',
+  ]) assert.ok(lead.includes(phrase), 'lead: ' + phrase)
+  assert.equal(lead.includes('文档层瑕疵记观察项；独立验收'), false)
+
+  for (const phrase of ['用户界面布局/可读性/风格一致性', '用户可见布局/可读性缺陷是产品缺陷', 'UI 视觉检查（按参考基线与视口查看截图）', '参考基线、目标视口、需目视的状态矩阵']) {
+    assert.ok(byId['qa-risk-analyst'].persona.includes(phrase), 'qa-risk-analyst: ' + phrase)
+  }
+  for (const phrase of ['涉及 UI 时还须包含参考基线、目标视口、UI 状态矩阵', '涉及 UI 时预期必须写成可目视对照的结果', '视口尺寸及截图路径并须实际查看', '凡涉及用户可见界面的 AC 必须有正式 UI/视觉用例']) {
+    assert.ok(byId['qa-case-designer'].persona.includes(phrase), 'qa-case-designer: ' + phrase)
+  }
+  for (const phrase of ['UI视觉执行', '逐张实际打开', 'DOM/断言/接口/保存成功不能代替目视证据', '即记缺陷候选并建议严重级', '不能写「纯样式观察项」', '`UI视觉结果`']) {
+    assert.ok(byId['qa-automation-engineer'].persona.includes(phrase), 'qa-automation-engineer: ' + phrase)
+  }
+  for (const phrase of ['UI/视觉质量（涉及 UI 时必检）', '必须独立实际打开关键截图', '不得只信执行者的「已查看/正常」', '用户界面的布局、可读性、风格一致性缺陷不属文档层观察项', 'UI 缺陷回归必须重新取得同视口同状态截图']) {
+    assert.ok(byId['qa-reviewer'].persona.includes(phrase), 'qa-reviewer: ' + phrase)
+  }
+  for (const phrase of ['## UI 缺陷修复', '同视口同状态的修复前后原始截图', '不得因修复只在 CSS/模板而把它当作可忽略的装饰问题']) {
+    assert.ok(byId['qa-fix-engineer'].persona.includes(phrase), 'qa-fix-engineer: ' + phrase)
+  }
+  assert.equal(template.presets.length, 6)
+  assert.equal(template.presets.some(preset => /ui.*reviewer/.test(preset.id)), false)
+})
