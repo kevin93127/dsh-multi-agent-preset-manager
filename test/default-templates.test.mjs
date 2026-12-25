@@ -424,3 +424,16 @@ test('software-testing template makes UI visual quality a required T0–T8 accep
   assert.equal(template.presets.length, 6)
   assert.equal(template.presets.some(preset => /ui.*reviewer/.test(preset.id)), false)
 })
+
+test('software-development template encodes the cost-efficiency supplement', () => {
+  const template = DEFAULT_TEMPLATES.find(item => item.id === 'software-development')
+  const byId = Object.fromEntries(template.presets.map(preset => [preset.id, preset]))
+  for (const phrase of ['成本效率补充', 'UI 视觉先行门', 'mode: ui-gate', '先薄切片后全量', '规范冻结', '15 万 token', '20 万 token', 'reasoning_effort', '换挡信号，不是停机线', '任务打包粒度']) {
+    assert.ok(byId.devstudio.persona.includes(phrase), phrase)
+  }
+  for (const id of ['devstudio-explorer', 'devstudio-architect', 'devstudio-coder', 'devstudio-reviewer', 'devstudio-verifier', 'devstudio-doc-writer']) {
+    for (const phrase of ['成本效率补充', '15 万 token', '20 万 token', 'mode: ui-gate', 'team_task_list']) {
+      assert.ok(byId[id].persona.includes(phrase), id + ': ' + phrase)
+    }
+  }
+})

@@ -31,7 +31,7 @@ function customTemplate() {
 
 test('bundles historical baselines and keeps target version aligned with package', () => {
   const history = builtinTemplateHistory()
-  assert.deepEqual(history.map(record => record.version), ['2.1.0–2.3.1', '2.4.0', '2.5.0–2.5.1', '2.6.0', '2.7.0'])
+  assert.deepEqual(history.map(record => record.version), ['2.1.0–2.3.1', '2.4.0', '2.5.0–2.5.1', '2.6.0', '2.7.0', '2.7.2', '2.7.3'])
   assert.equal(history.every(record => record.templates.length === 4), true)
   assert.equal(TEMPLATE_TARGET_VERSION, JSON.parse(readFileSync(new URL('../package.json', import.meta.url))).version)
   assert.equal(sameTemplateData(oldRequirements, currentRequirements), false)
@@ -69,7 +69,7 @@ test('modified old built-in becomes pending with complete new template and user-
   assert.deepEqual(result.pending.map(item => item.id), ['requirements-analysis'])
   const item = result.pending[0]
   assert.equal(item.fromVersion, '2.6.0')
-  assert.equal(item.toVersion, '2.7.3')
+  assert.equal(item.toVersion, '2.7.4')
   assert.equal(item.targetDigest, templateDigest(currentRequirements))
   assert.equal(item.savedDigest, templateDigest(before))
   assert.equal(sameTemplateData(item.newTemplate, currentRequirements), true)
@@ -215,4 +215,14 @@ test('structured merge adopts the new budgetClass metadata when the user did not
   const mergedRole = result.template.presets.find(preset => preset.id === 'requirements-researcher')
   assert.equal(mergedRole.budgetClass, 'research')
   assert.match(mergedRole.persona, /用户自定义：优先查官方文档。/)
+})
+
+test('unmodified 2.7.3 built-ins auto-upgrade the changed software-development template', () => {
+  const previous = builtinTemplateHistory().find(record => record.version === '2.7.3').templates
+  const result = planTemplateMigration(structuredClone(previous))
+  assert.deepEqual(result.autoUpgraded.map(item => item.id), ['software-development'])
+  assert.equal(result.pending.length, 0)
+  for (const target of DEFAULT_TEMPLATES) {
+    assert.equal(sameTemplateData(result.templates.find(template => template.id === target.id), target), true)
+  }
 })
