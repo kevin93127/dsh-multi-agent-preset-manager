@@ -22,7 +22,7 @@ window.__ModuleLoader__.load({
       { key: 'build', label: '分析/实现类', limit: 250 },
     ]
     const DEFAULT_BUDGET_BY_ROLE = {
-      'devstudio-explorer': 'research', 'devstudio-architect': 'build', 'devstudio-coder': 'build', 'devstudio-reviewer': 'acceptance', 'devstudio-verifier': 'acceptance', 'devstudio-doc-writer': 'build',
+      'devstudio-explorer': 'research', 'devstudio-architect': 'build', 'devstudio-coder': 'build', 'devstudio-reviewer': 'acceptance', 'devstudio-ui-reviewer': 'acceptance', 'devstudio-verifier': 'acceptance', 'devstudio-doc-writer': 'build',
       'web-ui-researcher': 'research', 'web-ui-interaction-designer': 'build', 'web-ui-visual-designer': 'build', 'web-ui-accessibility-reviewer': 'acceptance',
       'qa-risk-analyst': 'research', 'qa-case-designer': 'build', 'qa-automation-engineer': 'build', 'qa-reviewer': 'acceptance', 'qa-fix-engineer': 'build',
       'requirements-researcher': 'research', 'requirements-analyst': 'build', 'requirements-acceptance-reviewer': 'acceptance',

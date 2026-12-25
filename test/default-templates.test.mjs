@@ -4,10 +4,10 @@ import { readFileSync } from 'node:fs'
 import { COLLAB_GUIDE, DEFAULT_TEMPLATES, ROLE_COMMON } from '../default-templates.js'
 import { TASK_TREE_GUIDE } from '../task-tree-schema.mjs'
 
-test('ships four templates and 22 globally unique presets', () => {
+test('ships four templates and 23 globally unique presets', () => {
   assert.deepEqual(DEFAULT_TEMPLATES.map(template => template.name), ['软件开发', 'WEB UI设计', '软件测试', '需求分析'])
   const ids = DEFAULT_TEMPLATES.flatMap(template => template.presets.map(preset => preset.id))
-  assert.equal(ids.length, 22)
+  assert.equal(ids.length, 23)
   assert.equal(new Set(ids).size, ids.length)
   assert.equal(ids.includes('standard'), false)
   assert.equal(ids.includes('software-testing'), false)
@@ -237,7 +237,7 @@ test('index appends fixed guides and budget metadata to lead and role personas',
 
 test('bash-capable verification roles disclose that bash is writable and bound writes to scratch only', () => {
   const byId = Object.fromEntries(DEFAULT_TEMPLATES.flatMap(template => template.presets).map(preset => [preset.id, preset]))
-  for (const id of ['devstudio-verifier', 'qa-reviewer', 'requirements-researcher']) {
+  for (const id of ['devstudio-verifier', 'devstudio-ui-reviewer', 'qa-reviewer', 'requirements-researcher']) {
     assert.ok(byId[id].persona.includes('`bash` 是高权限可写终端，不是只读沙箱'), id)
   }
   assert.ok(byId['devstudio-verifier'].persona.includes('不得修改源码、specs、测试、配置、业务数据或任何仓库文件'))
@@ -290,7 +290,7 @@ test('Web UI researcher gets read-only web tools only; Office reviewer gets read
 test('every built-in role declares a valid default budget class while leads remain untagged', () => {
   const presets = DEFAULT_TEMPLATES.flatMap(template => template.presets)
   const expected = {
-    'devstudio-explorer': 'research', 'devstudio-architect': 'build', 'devstudio-coder': 'build', 'devstudio-reviewer': 'acceptance', 'devstudio-verifier': 'acceptance', 'devstudio-doc-writer': 'build',
+    'devstudio-explorer': 'research', 'devstudio-architect': 'build', 'devstudio-coder': 'build', 'devstudio-reviewer': 'acceptance', 'devstudio-ui-reviewer': 'acceptance', 'devstudio-verifier': 'acceptance', 'devstudio-doc-writer': 'build',
     'web-ui-researcher': 'research', 'web-ui-interaction-designer': 'build', 'web-ui-visual-designer': 'build', 'web-ui-accessibility-reviewer': 'acceptance',
     'qa-risk-analyst': 'research', 'qa-case-designer': 'build', 'qa-automation-engineer': 'build', 'qa-reviewer': 'acceptance', 'qa-fix-engineer': 'build',
     'requirements-researcher': 'research', 'requirements-analyst': 'build', 'requirements-acceptance-reviewer': 'acceptance',
@@ -298,7 +298,7 @@ test('every built-in role declares a valid default budget class while leads rema
   assert.deepEqual(Object.fromEntries(presets.filter(preset => preset.kind === 'role').map(preset => [preset.id, preset.budgetClass])), expected)
   assert.equal(presets.filter(preset => preset.kind === 'lead').every(preset => preset.budgetClass === undefined), true)
   assert.equal(Object.values(expected).filter(value => value === 'research').length, 4)
-  assert.equal(Object.values(expected).filter(value => value === 'acceptance').length, 5)
+  assert.equal(Object.values(expected).filter(value => value === 'acceptance').length, 6)
   assert.equal(Object.values(expected).filter(value => value === 'build').length, 9)
   const index = readFileSync(new URL('../index.js', import.meta.url), 'utf8')
   const client = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
@@ -435,5 +435,30 @@ test('software-development template encodes the cost-efficiency supplement', () 
     for (const phrase of ['成本效率补充', '15 万 token', '20 万 token', 'mode: ui-gate', 'team_task_list']) {
       assert.ok(byId[id].persona.includes(phrase), id + ': ' + phrase)
     }
+  }
+})
+
+test('software-development template encodes reference-master UI baseline, prototype user confirmation and UI reviewer gate', () => {
+  const template = DEFAULT_TEMPLATES.find(item => item.id === 'software-development')
+  const byId = Object.fromEntries(template.presets.map(preset => [preset.id, preset]))
+  const ui = byId['devstudio-ui-reviewer']
+  assert.ok(ui)
+  assert.deepEqual(ui.capabilities, ['bash'])
+  assert.equal(ui.budgetClass, 'acceptance')
+  assert.ok(ui.persona.includes('`bash` 是高权限可写终端，不是只读沙箱'))
+  for (const phrase of ['mode: ui-baseline', 'mode: ui-gate', '并排', '参考页', 'blocker', 'UNVERIFIED', 'read_image']) {
+    assert.ok(ui.persona.includes(phrase), 'devstudio-ui-reviewer: ' + phrase)
+  }
+  for (const phrase of ['参考母版是最高验收依据', 'UI_BASELINE.md', 'mode: ui-baseline', 'mode: ui-prototype', '静态原型截图 + 用户确认门', 'ask_user_question', '用户视觉签认为硬完成门', '重写', '不得从空白自造']) {
+    assert.ok(byId.devstudio.persona.includes(phrase), 'devstudio: ' + phrase)
+  }
+  assert.ok(byId['devstudio-explorer'].persona.includes('ui_references'))
+  assert.ok(byId['devstudio-architect'].persona.includes('specs/UI_BASELINE.md'))
+  assert.ok(byId['devstudio-coder'].persona.includes('mode: ui-prototype'))
+  assert.ok(byId['devstudio-coder'].persona.includes('不得自造页面壳'))
+  assert.ok(byId['devstudio-reviewer'].persona.includes('不得用代码评审 PASS 代替 UI 视觉 PASS'))
+  assert.ok(byId['devstudio-verifier'].persona.includes('不由你执行'))
+  for (const id of Object.keys(byId).filter(id => id !== 'devstudio-ui-reviewer' && id !== 'devstudio')) {
+    assert.ok(byId[id].persona.includes('devstudio-ui-reviewer'), id)
   }
 })
