@@ -493,7 +493,7 @@ test('software-development template encodes the cost-efficiency supplement', () 
   }
 })
 
-test('software-development template encodes reference-master UI baseline, prototype user confirmation and UI reviewer gate', () => {
+test('software-development template encodes reference-master UI baseline, direct prototype user review and real implementation UI gate', () => {
   const template = DEFAULT_TEMPLATES.find(item => item.id === 'software-development')
   const byId = Object.fromEntries(template.presets.map(preset => [preset.id, preset]))
   const ui = byId['devstudio-ui-reviewer']
@@ -504,16 +504,47 @@ test('software-development template encodes reference-master UI baseline, protot
   for (const phrase of ['mode: ui-baseline', 'mode: ui-gate', '并排', '参考页', 'blocker', 'UNVERIFIED', 'read_image']) {
     assert.ok(ui.persona.includes(phrase), 'devstudio-ui-reviewer: ' + phrase)
   }
-  for (const phrase of ['参考母版是最高验收依据', 'UI_BASELINE.md', 'mode: ui-baseline', 'mode: ui-prototype', '静态原型截图 + 用户确认门', 'ask_user_question', '用户视觉签认为硬完成门', '重写', '不得从空白自造']) {
+  for (const phrase of ['参考母版是最高验收依据', 'UI_BASELINE.md', 'mode: ui-baseline', 'mode: ui-prototype', '静态原型截图直接送用户确认', 'ask_user_question', '用户视觉签认为硬完成门', '重写', '不得从空白自造']) {
     assert.ok(byId.devstudio.persona.includes(phrase), 'devstudio: ' + phrase)
+  }
+  for (const phrase of ['静态原型阶段不派 `devstudio-ui-reviewer` 前置评审', '不派 `devstudio-ui-reviewer` 对静态原型做前置 `ui-gate` 初审', '用户目审快速回路', '不插入 `devstudio-ui-reviewer` 复审，不新增复审代理或节点，不占 AI 的 `revision_rounds_left`', '只有 `devstudio-ui-reviewer` 对**真实可运行实现**的 `mode: ui-gate` FAIL 才是 AI 质量门 blocker']) {
+    assert.ok(byId.devstudio.persona.includes(phrase), 'devstudio direct-review: ' + phrase)
   }
   assert.ok(byId['devstudio-explorer'].persona.includes('ui_references'))
   assert.ok(byId['devstudio-architect'].persona.includes('specs/UI_BASELINE.md'))
   assert.ok(byId['devstudio-coder'].persona.includes('mode: ui-prototype'))
   assert.ok(byId['devstudio-coder'].persona.includes('不得自造页面壳'))
+  for (const phrase of ['完成真实浏览器截图直接交 Lead 送用户目审，不等待、也不要求 `devstudio-ui-reviewer` 对原型做 `ui-gate` 前置审核', '截图直接交 Lead 送用户目审确认', '只审真实可运行实现']) {
+    assert.ok(byId['devstudio-coder'].persona.includes(phrase), 'devstudio-coder direct-review: ' + phrase)
+  }
+  for (const phrase of ['### mode: ui-gate（只审用户确认原型后的真实可运行实现截图；在 reviewer/完整验收前）', '只审用户确认原型后的真实可运行实现，不接收、不前置审核静态原型截图', '用户选“调整后再看”后的改稿由 coder 直接重截图交 Lead 再送用户，不要求你复审', '用户目审打回的原型修改不触发你的复审', 'mode: ui-baseline']) {
+    assert.ok(ui.persona.includes(phrase), 'devstudio-ui-reviewer direct-review: ' + phrase)
+  }
   assert.ok(byId['devstudio-reviewer'].persona.includes('不得用代码评审 PASS 代替 UI 视觉 PASS'))
   assert.ok(byId['devstudio-verifier'].persona.includes('不由你执行'))
   for (const id of Object.keys(byId).filter(id => id !== 'devstudio-ui-reviewer' && id !== 'devstudio')) {
     assert.ok(byId[id].persona.includes('devstudio-ui-reviewer'), id)
+  }
+  for (const id of ['devstudio-explorer', 'devstudio-architect', 'devstudio-coder', 'devstudio-reviewer', 'devstudio-verifier', 'devstudio-doc-writer']) {
+    const persona = byId[id].persona
+    for (const phrase of ['截图直接交 Lead 送用户目审确认', '不先派 `devstudio-ui-reviewer` 对静态原型做前置 `ui-gate`', '不插入复审代理', '只审真实可运行实现']) {
+      assert.ok(persona.includes(phrase), id + ' direct-review: ' + phrase)
+    }
+    for (const old of ['经 `devstudio-ui-reviewer` 的 `mode: ui-gate` PASS 并由用户确认后才正式开发', '收到 `mode: ui-prototype` 工单时']) {
+      if (id !== 'devstudio-coder') assert.equal(persona.includes(old), false, id + ' retains old gate: ' + old)
+    }
+  }
+  for (const preset of template.presets) {
+    assert.equal(preset.persona.includes('若审的是静态原型截图'), false, preset.id)
+    assert.equal(preset.persona.includes('实现页/原型页'), false, preset.id)
+    assert.equal(preset.persona.includes('经 `devstudio-ui-reviewer` 的 `mode: ui-gate` PASS 并由用户确认后才正式开发'), false, preset.id)
+  }
+  for (const phrase of ['真实可运行实现', '未过此门不得进入 reviewer/完整验收']) {
+    assert.ok(byId.devstudio.persona.includes(phrase), 'real implementation gate remains: ' + phrase)
+  }
+  for (const file of ['../README.md', '../docs/DETAIL.md']) {
+    const doc = readFileSync(new URL(file, import.meta.url), 'utf8')
+    assert.ok(doc.includes('不先派 `devstudio-ui-reviewer` 做原型初审'), file)
+    assert.equal(doc.includes('经 `devstudio-ui-reviewer` 的 `mode: ui-gate` 审核后'), false, file)
   }
 })
