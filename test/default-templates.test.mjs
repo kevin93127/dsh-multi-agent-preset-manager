@@ -425,6 +425,61 @@ test('software-testing template makes UI visual quality a required T0–T8 accep
   assert.equal(template.presets.some(preset => /ui.*reviewer/.test(preset.id)), false)
 })
 
+test('software-testing template adds cost efficiency without weakening quality gates', () => {
+  const template = DEFAULT_TEMPLATES.find(item => item.id === 'software-testing')
+  const byId = Object.fromEntries(template.presets.map(preset => [preset.id, preset]))
+  const lead = byId['software-testing-lead'].persona
+  assert.ok(lead.includes('## 六、成本效率补充（软件测试生效：省上下文与返工，不降质、不停止交付）'))
+  for (const phrase of [
+    '不得以省成本为由省略 P0/P1、UI 验收或降低证据标准', '预算是换挡信号，不是停机线',
+    '高风险薄切片先行', 'UI 视觉冒烟前移', 'T1–T3 一轮成稿、冻结与一次预审', 'CHG-xx',
+    '上下文预算与换手', '约 15 万 token 即准备一页交接', '超过 20 万 token 不再续用旧实例',
+    '读取最小集', '证据一次采集、多处复用', '自动化只做划算的部分',
+    '通知与等待', 'reasoning_effort', 'UI 视觉判定、探索式测试、复杂安全/并发测试不得用 `low`',
+    '预算与成本观察', '不得停在半路宣称完成或降标', '任务打包粒度', '独立性不得合并或省略',
+  ]) assert.ok(lead.includes(phrase), 'lead cost: ' + phrase)
+  for (const id of Object.keys(byId)) assert.ok(byId[id].persona.includes('成本效率补充（软件测试'), id)
+  for (const phrase of ['上下文约 15 万 token 即准备一页交接', '不整库扫描', 'T0–T3 一次成稿', '不重写全表']) {
+    assert.ok(byId['qa-risk-analyst'].persona.includes(phrase), 'qa-risk-analyst: ' + phrase)
+  }
+  for (const phrase of ['一轮成稿并去重', '同一风险与输入等价的可参数化用例合并', '不能借省成本减少必需覆盖', '基线冻结']) {
+    assert.ok(byId['qa-case-designer'].persona.includes(phrase), 'qa-case-designer: ' + phrase)
+  }
+  for (const phrase of ['先薄切片', '一次准备与证据复用', '只读执行相关页面、接口、脚本和相关日志片段', '自动化经济性', '纯机械固定重跑才可用 `low`']) {
+    assert.ok(byId['qa-automation-engineer'].persona.includes(phrase), 'qa-automation-engineer: ' + phrase)
+  }
+  for (const phrase of ['只审关键项', 'T4 前方案预审', '不从头重跑执行者全部用例', '读取原证但最小化', '涉及 UI 时仍必须亲自实际打开关键原始截图逐项目视', '不得为省成本由执行者自证']) {
+    assert.ok(byId['qa-reviewer'].persona.includes(phrase), 'qa-reviewer: ' + phrase)
+  }
+  for (const phrase of ['同根因合并', '最小自测', '完整回归交独立 B4', 'UI/样式修复不能降为装饰问题']) {
+    assert.ok(byId['qa-fix-engineer'].persona.includes(phrase), 'qa-fix-engineer: ' + phrase)
+  }
+  for (const other of DEFAULT_TEMPLATES.filter(item => item.id !== 'software-testing')) {
+    for (const preset of other.presets) assert.equal(preset.persona.includes('## 成本效率补充（软件测试'), false, other.id + '/' + preset.id)
+  }
+  assert.equal(template.presets.length, 6)
+})
+
+test('plugin market compatibility metadata lists all smoke-verified DSH releases', () => {
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+  const range = '^0.3.0-rc.2 || ^0.4.0-alpha.1'
+  assert.equal(pkg.engines.dsh, range)
+  assert.equal(pkg.dsh.compatibility.dsh, range)
+  assert.deepEqual(pkg.dsh.compatibility.dshReleases, {
+    '0.3.0-rc.2': 'compatible',
+    '0.3.0-rc.3': 'compatible',
+    '0.3.0-rc.4': 'compatible',
+    '0.3.0-rc.5': 'compatible',
+    '0.4.0-alpha.1': 'compatible',
+    '0.4.0-alpha.2': 'compatible',
+    '0.4.0-alpha.3': 'compatible',
+    '0.4.0-rc.1': 'compatible',
+  })
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8')
+  assert.ok(readme.includes('`^0.3.0-rc.2 || ^0.4.0-alpha.1`'))
+  assert.ok(readme.includes('`dshReleases` 逐一列出这 8 个实测版本'))
+})
+
 test('software-development template encodes the cost-efficiency supplement', () => {
   const template = DEFAULT_TEMPLATES.find(item => item.id === 'software-development')
   const byId = Object.fromEntries(template.presets.map(preset => [preset.id, preset]))
