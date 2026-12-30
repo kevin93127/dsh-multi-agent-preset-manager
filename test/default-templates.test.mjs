@@ -507,6 +507,8 @@ test('software-development template encodes reference-master UI baseline, direct
   for (const phrase of ['参考母版是最高验收依据', 'UI_BASELINE.md', 'mode: ui-baseline', 'mode: ui-prototype', '静态原型截图直接送用户确认', 'ask_user_question', '用户视觉签认为硬完成门', '重写', '不得从空白自造']) {
     assert.ok(byId.devstudio.persona.includes(phrase), 'devstudio: ' + phrase)
   }
+  assert.ok(byId.devstudio.description.includes('静态原型直送用户目审与真实实现界面一致性评审'))
+  assert.equal(byId['devstudio-ui-reviewer'].description, '只读 UI/视觉评审：以真实参考页为母版，审查 UI 基线与真实可运行实现的视觉同源性；静态原型由用户直接目审；可用 bash 截图，不改文件。')
   for (const phrase of ['静态原型阶段不派 `devstudio-ui-reviewer` 前置评审', '不派 `devstudio-ui-reviewer` 对静态原型做前置 `ui-gate` 初审', '用户目审快速回路', '不插入 `devstudio-ui-reviewer` 复审，不新增复审代理或节点，不占 AI 的 `revision_rounds_left`', '只有 `devstudio-ui-reviewer` 对**真实可运行实现**的 `mode: ui-gate` FAIL 才是 AI 质量门 blocker']) {
     assert.ok(byId.devstudio.persona.includes(phrase), 'devstudio direct-review: ' + phrase)
   }
@@ -546,5 +548,23 @@ test('software-development template encodes reference-master UI baseline, direct
     const doc = readFileSync(new URL(file, import.meta.url), 'utf8')
     assert.ok(doc.includes('不先派 `devstudio-ui-reviewer` 做原型初审'), file)
     assert.equal(doc.includes('经 `devstudio-ui-reviewer` 的 `mode: ui-gate` 审核后'), false, file)
+  }
+})
+
+test('marketplace screenshot manifest is current, valid and referenced in docs', () => {
+  const paths = JSON.parse(readFileSync(new URL('../screenshots.json', import.meta.url), 'utf8'))
+  assert.deepEqual(paths, [
+    'docs/screenshots/settings-preset-templates.png',
+    'docs/screenshots/new-session-lead-presets.png',
+    'docs/screenshots/task-progress.png',
+    'docs/screenshots/preset-editor.png',
+  ])
+  for (const path of paths) {
+    const bytes = readFileSync(new URL('../' + path, import.meta.url))
+    assert.deepEqual([...bytes.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], path)
+    assert.ok(bytes.readUInt32BE(16) >= 300 && bytes.readUInt32BE(20) >= 300, path + ' dimensions')
+    const name = path.split('/').at(-1)
+    assert.ok(readFileSync(new URL('../README.md', import.meta.url), 'utf8').includes(name), 'README: ' + name)
+    assert.ok(readFileSync(new URL('../docs/DETAIL.md', import.meta.url), 'utf8').includes(name), 'DETAIL: ' + name)
   }
 })

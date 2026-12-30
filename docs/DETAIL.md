@@ -8,6 +8,10 @@
 
 ![新会话模式选择器：只列主代理](screenshots/new-session-lead-presets.png)
 
+![任务进度：需求层级树、负责人、状态与阻塞依赖](screenshots/task-progress.png)
+
+![角色编辑：预算类别、描述、角色指令与工具能力](screenshots/preset-editor.png)
+
 > 新会话菜单仍可能包含 DSH 或其它插件的模式；本插件贡献的是四个模板的主代理，子代理角色不会出现在菜单中。
 
 ## 能为你做什么

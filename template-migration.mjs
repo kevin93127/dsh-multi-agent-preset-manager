@@ -3,7 +3,7 @@ import { brotliDecompressSync } from 'node:zlib'
 import { DEFAULT_TEMPLATES } from './default-templates.js'
 import { BUILTIN_HISTORY_BROTLI } from './template-history.mjs'
 
-export const TEMPLATE_TARGET_VERSION = '2.7.7'
+export const TEMPLATE_TARGET_VERSION = '2.7.8'
 export const TEMPLATE_MIGRATION_SCHEMA = 1
 
 let historyCache
